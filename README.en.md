@@ -6,9 +6,34 @@
 
 A browser extension built for **ChatGPT** and **Google Gemini** long conversations (powered by **WXT + React + TypeScript + Manifest V3**). It solves the biggest pain points of exporting linear AI chats: **follow-up questions detached from the paragraphs they refer to**, **off-track or hallucinated turns cluttering the thread**, and **corrections buried at the bottom of the conversation**.
 
+## Visual Walkthrough
+
+### 1. In-Page Quote Follow-Up & Block-Level Clipping
+Highlight any text in an AI response to reveal the floating **"Follow up on this | Add to Export"** pill, or hover to the left of any paragraph, list item, or code block to click `+` and collect key blocks on the fly.
+
+![In-Page Selection & Block Clipping](./docs/screenshots/in-page-clipping.png)
+
+### 2. Two-Column Visual Curation Studio (Auto-Anchoring + Off-Track Pruning + Corrections)
+Open **Organize & Export** (`Alt+Shift+E`): quoted follow-ups and parameter corrections automatically nest under the exact paragraph or list item they reference. Mark tangent turns as **Off-Track** in one click or drag any Q&A card from the right stream onto a target paragraph on the left.
+
+![Two-Column Curation Studio](./docs/screenshots/curation-studio.png)
+
+### 3. Selective Clips Export ("Selected Clips Only")
+Skip exporting an entire marathon chat when you only need a few answers—switch to **Selected Clips Only** to review your highlighted snippets and blocks with YAML Frontmatter and live Markdown rendering, then copy or download `.md`.
+
+![Selective Clips Export](./docs/screenshots/selective-clips.png)
+
+### 4. On-Demand "✨ AI Prune & Restructure"
+Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or local **Ollama** model to prune tangents and merge corrections into a cohesive article—or use the **Keyless Web Prompt Pack** to copy/inject a structured restructuring prompt right into your active ChatGPT/Gemini tab.
+
+![AI Prune & Restructure](./docs/screenshots/ai-restructure.png)
+
+---
+
 ## Key Features
 
-1. **High-Fidelity Parsing for ChatGPT & Gemini**
+1. **High-Fidelity Parsing & Full Virtualized Long-Chat Extraction (ChatGPT & Gemini)**
+   - Automatically traverses virtualized scrolling and pagination in long ChatGPT threads to capture **100% of turns from start to finish**.
    - Cleanly preserves headings, fenced code blocks (stripping UI noise such as `Copy code` buttons), Markdown tables, and KaTeX / `data-math` equations (`$...$` / `$$...$$`), while filtering out citation badges and collapsed chain-of-thought panels.
 2. **Selective Clipping & Export (Text Selection & Hover `+` Handle)**
    - **Select-to-Clip**: Highlight any text in an AI response and click **"Add to Export"** right next to **"Follow up on this"**, preserving bold text, inline code, math formulas, and code blocks.
