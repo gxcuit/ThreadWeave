@@ -1,0 +1,18 @@
+{
+  "extName": {
+    "message": "ThreadWeave — Curate & Export AI Chats to Markdown",
+    "description": "Extension name shown in browser extension manager and Chrome Web Store (max 75 chars)."
+  },
+  "extShortName": {
+    "message": "ThreadWeave",
+    "description": "Short extension name where space is limited (max 12 chars)."
+  },
+  "extDescription": {
+    "message": "Weave ChatGPT & Gemini chats into structured Markdown: anchor follow-ups to paragraphs, prune tangents, clip & AI-restructure.",
+    "description": "Extension description shown in extension manager and Web Store (max 132 chars)."
+  },
+  "actionTitle": {
+    "message": "ThreadWeave — Curate & Export AI Chats",
+    "description": "Tooltip title for the browser toolbar action button."
+  }
+}

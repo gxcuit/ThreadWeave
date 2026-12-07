@@ -1,0 +1,18 @@
+{
+  "extName": {
+    "message": "语织 · ThreadWeave — AI 多轮对话编排与结构化导出",
+    "description": "Extension name in Simplified Chinese (max 75 chars)."
+  },
+  "extShortName": {
+    "message": "语织",
+    "description": "Short extension name in Simplified Chinese (max 12 chars)."
+  },
+  "extDescription": {
+    "message": "将凌乱的 ChatGPT 与 Gemini 多轮对话编织为结构化 Markdown 笔记：划词引用锚定、剔除跑偏问答、追问归位到对应段落、按需 AI 纠偏重构与高保真导出。",
+    "description": "Extension description in Simplified Chinese (max 132 chars)."
+  },
+  "actionTitle": {
+    "message": "语织 · ThreadWeave — 整理并导出 AI 对话",
+    "description": "Tooltip title for the browser toolbar action button in Simplified Chinese."
+  }
+}

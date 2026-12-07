@@ -3,9 +3,10 @@ import { defineConfig } from 'wxt';
 export default defineConfig({
   modules: ['@wxt-dev/module-react'],
   manifest: {
-    name: '语织 · ThreadWeave — AI 多轮对话编排与结构化导出',
-    description:
-      '将凌乱的 ChatGPT 与 Gemini 多轮对话编织为结构化 Markdown 笔记：划词引用锚定、剔除跑偏问答、追问归位到对应段落、按需 AI 纠偏重构与高保真导出。',
+    default_locale: 'en',
+    name: '__MSG_extName__',
+    short_name: '__MSG_extShortName__',
+    description: '__MSG_extDescription__',
     version: '0.1.0',
     icons: {
       16: 'icon/16.png',
@@ -14,7 +15,7 @@ export default defineConfig({
       128: 'icon/128.png',
     },
     action: {
-      default_title: '语织 · ThreadWeave',
+      default_title: '__MSG_actionTitle__',
       default_icon: {
         16: 'icon/16.png',
         32: 'icon/32.png',

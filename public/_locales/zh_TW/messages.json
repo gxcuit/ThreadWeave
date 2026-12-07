@@ -1,0 +1,18 @@
+{
+  "extName": {
+    "message": "語織 · ThreadWeave — AI 多輪對話編排與結構化匯出",
+    "description": "Extension name in Traditional Chinese (max 75 chars)."
+  },
+  "extShortName": {
+    "message": "語織",
+    "description": "Short extension name in Traditional Chinese (max 12 chars)."
+  },
+  "extDescription": {
+    "message": "將凌亂的 ChatGPT 與 Gemini 多輪對話編織為結構化 Markdown 筆記：劃詞引用錨定、剔除跑偏問答、追問歸位到對應段落、按需 AI 糾偏重構與高保真匯出。",
+    "description": "Extension description in Traditional Chinese (max 132 chars)."
+  },
+  "actionTitle": {
+    "message": "語織 · ThreadWeave — 整理並匯出 AI 對話",
+    "description": "Tooltip title for the browser toolbar action button in Traditional Chinese."
+  }
+}
