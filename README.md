@@ -71,3 +71,7 @@ npm run build
 1. 打开浏览器扩展管理页 `chrome://extensions`（或 `edge://extensions`），开启右上角**开发者模式**。
 2. 点击**加载已解压的扩展程序**，选择项目下的 `.output/chrome-mv3` 目录。
 3. 点击浏览器工具栏上的扩展图标可打开**内置演练沙盒（Playground）**立即体验上述全部编排特性，或直接访问 `https://chatgpt.com` / `https://gemini.google.com` 点击右下角**「整理并导出」**（快捷键 `Alt+Shift+E`）。
+
+## 致谢
+
+感谢 [LINUX DO 社区](https://linux.do/) 的开放交流与技术分享。
