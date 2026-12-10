@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   chatgptAdapter,
   clearChatGPTVirtualizedCache,
@@ -457,9 +457,12 @@ describe('Platform DOM Adapters (ChatGPT & Gemini)', () => {
     expect(chatgptAdapter.extractTurns(doc)).toHaveLength(1);
 
     const progressCounts: number[] = [];
+    const limited = vi.fn();
     const fullTurns = await chatgptAdapter.extractAllTurnsAsync!(doc, (c) =>
-      progressCounts.push(c)
+      progressCounts.push(c), limited
     );
+    expect(limited).not.toHaveBeenCalled();
+    expect(scroller.style.height).toBe('');
 
     expect(fullTurns).toHaveLength(3);
     expect(fullTurns.map((t) => t.cleanUserPrompt)).toEqual([

@@ -8,11 +8,95 @@
     "description": "Short extension name in Simplified Chinese (max 12 chars)."
   },
   "extDescription": {
-    "message": "将凌乱的 ChatGPT 与 Gemini 多轮对话编织为结构化 Markdown 笔记：划词引用锚定、剔除跑偏问答、追问归位到对应段落、按需 AI 纠偏重构与高保真导出。",
+    "message": "用大纲快速定位 ChatGPT 和 Gemini 对话，摘录段落、归位追问，并导出结构化 Markdown 笔记。",
     "description": "Extension description in Simplified Chinese (max 132 chars)."
   },
   "actionTitle": {
     "message": "语织 · ThreadWeave — 整理并导出 AI 对话",
     "description": "Tooltip title for the browser toolbar action button in Simplified Chinese."
+  },
+  "outline": {
+    "message": "大纲"
+  },
+  "outlineTop": {
+    "message": "顶部"
+  },
+  "outlineBottom": {
+    "message": "底部"
+  },
+  "outlineMounted": {
+    "message": "仅显示当前页面已加载的提问和回答标题。"
+  },
+  "outlineEmpty": {
+    "message": "暂无已加载的提问或标题。"
+  },
+  "organize": {
+    "message": "整理并导出"
+  },
+  "scanning": {
+    "message": "正在读取对话轮次…"
+  },
+  "onlyClips": {
+    "message": "仅导出已选"
+  },
+  "turnScanLimited": {
+    "message": "本次读取可能缺少部分轮次，编排修改不会保存。可关闭工作台后重试。"
+  },
+  "emptyTurns": {
+    "message": "尚未检测到完整问答，请先完成一轮对话后再导出。"
+  },
+  "tagline": {
+    "message": "选择性摘录 · 追问段落归位 · Markdown 导出"
+  },
+  "hoverClips": {
+    "message": "鼠标移至段落左侧显示「+ 添加此段」"
+  },
+  "clipHint": {
+    "message": "划词或添加段落后，在页面右下角「整理并导出」中查看。"
+  },
+  "openStudio": {
+    "message": "打开当前页编排工作台"
+  },
+  "openSandbox": {
+    "message": "打开内置演练沙盒"
+  },
+  "aiSettings": {
+    "message": "AI 纠偏与重构设置（可选）"
+  },
+  "compatible": {
+    "message": "OpenAI 兼容 / DeepSeek / Ollama"
+  },
+  "apiKey": {
+    "message": "API Key（本地模型可留空）"
+  },
+  "model": {
+    "message": "模型"
+  },
+  "baseUrl": {
+    "message": "API 基础地址"
+  },
+  "chatgptTitle": {
+    "message": "ChatGPT 会话整理"
+  },
+  "geminiTitle": {
+    "message": "Gemini 会话整理"
+  },
+  "provider": {
+    "message": "AI 服务提供商"
+  },
+  "saved": {
+    "message": "已保存"
+  },
+  "save": {
+    "message": "保存 AI 设置"
+  },
+  "noTab": {
+    "message": "未找到活动标签页。"
+  },
+  "unsupported": {
+    "message": "请先切换到 ChatGPT 或 Gemini，或打开下方演练沙盒。"
+  },
+  "refresh": {
+    "message": "请刷新当前 ChatGPT 或 Gemini 页面使扩展生效。"
   }
 }

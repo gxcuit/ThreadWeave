@@ -19,6 +19,23 @@
   box-sizing: border-box;
 }
 
+.cc-studio-dock {
+  position: fixed;
+  z-index: 2147483646;
+  right: 8px;
+  bottom: 8px;
+  width: var(--threadweave-dock-space, clamp(340px, 29vw, 400px));
+  height: calc(100dvh - 16px);
+  overscroll-behavior: contain;
+}
+
+@media (max-width: 1023px) {
+  .cc-studio-dock {
+    width: calc(100% - 16px);
+    height: 52dvh;
+  }
+}
+
 .cc-scrollbar::-webkit-scrollbar {
   width: 6px;
   height: 6px;

@@ -1,10 +1,9 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Ban,
   Code2,
   Eye,
   FileCode2,
-  GripVertical,
   ListFilter,
   Pin,
   RotateCcw,
@@ -16,13 +15,14 @@ import type {
   NestedRenderStyle,
   TurnDisposition,
 } from '@/utils/core/models';
+import { renderCuratedMarkdown } from '@/utils/core/markdown-exporter';
 import { MarkdownPreview } from './MarkdownPreview';
 
 interface Props {
   doc: CuratedDocument;
-  markdownPreview: string;
   dispatch: React.Dispatch<CurationAction>;
-  pendingMountTurnId: string | null;
+  onEditTurn: (id: string) => void;
+  onRevealOriginal: (id: string) => boolean;
   onSelectTurnForMount: (turnId: string) => void;
 }
 
@@ -30,9 +30,9 @@ type StreamFilter = 'all' | TurnDisposition;
 
 export const TurnStreamSidebar: React.FC<Props> = ({
   doc,
-  markdownPreview,
   dispatch,
-  pendingMountTurnId,
+  onEditTurn,
+  onRevealOriginal,
   onSelectTurnForMount,
 }) => {
   const [activeTab, setActiveTab] = useState<'stream' | 'preview'>('stream');
@@ -41,6 +41,8 @@ export const TurnStreamSidebar: React.FC<Props> = ({
     'rendered' | 'source'
   >('rendered');
 
+  const markdownPreview = useMemo(() => activeTab === 'preview' ? renderCuratedMarkdown(doc) : '', [activeTab, doc]);
+  const [missingOriginal, setMissingOriginal] = useState<string | null>(null);
   const mountBySource = new Map(doc.mounts.map((m) => [m.sourceTurnId, m]));
   const turnById = new Map(doc.turns.map((t) => [t.id, t]));
 
@@ -56,7 +58,7 @@ export const TurnStreamSidebar: React.FC<Props> = ({
   };
 
   return (
-    <aside className="flex h-full flex-col border-l border-slate-200 bg-slate-50/90">
+    <aside className="flex h-full flex-col bg-slate-50/90">
       {/* 右栏顶部 Tab 切换 */}
       <div className="flex border-b border-slate-200 bg-white px-3 pt-2.5">
         <button
@@ -114,16 +116,15 @@ export const TurnStreamSidebar: React.FC<Props> = ({
               ))}
             </div>
             <p className="text-[11px] text-slate-500">
-              提示：按住卡片可直接<strong>拖拽</strong>到左侧任意段落/列表项下，或点击「挂载到段落」点选目标。
+              点击问题定位网页原文；只有编辑或挂载时才显示目标轮次的段落。
             </p>
           </div>
 
           {/* 轮次卡片列表 */}
-          <div className="flex-1 space-y-2.5 overflow-y-auto p-3.5 cc-scrollbar">
+          <div className="flex-1 space-y-2.5 overflow-y-auto overscroll-contain p-2 cc-scrollbar">
             {filteredTurns.map((turn) => {
               const isExcluded = turn.disposition === 'excluded';
               const isMounted = turn.disposition === 'mounted';
-              const isPending = pendingMountTurnId === turn.id;
               const mountInfo = mountBySource.get(turn.id);
               const targetTurn = mountInfo
                 ? turnById.get(mountInfo.targetTurnId)
@@ -138,31 +139,16 @@ export const TurnStreamSidebar: React.FC<Props> = ({
               return (
                 <div
                   key={turn.id}
-                  draggable={!isExcluded}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData('text/cc-turn-id', turn.id);
-                    e.dataTransfer.effectAllowed = 'move';
-                  }}
-                  className={`rounded-xl border p-3 transition ${
-                    isPending
-                      ? 'border-indigo-500 bg-indigo-50 ring-2 ring-indigo-300'
-                      : isExcluded
+                  className={`rounded-xl border p-2 transition ${
+                    isExcluded
                       ? 'border-slate-200 bg-slate-100/70 opacity-65'
                       : isMounted
                       ? 'border-indigo-200 bg-indigo-50/40'
                       : 'border-slate-200 bg-white shadow-sm hover:border-slate-300'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <div className="flex items-center gap-1.5">
-                      {!isExcluded && (
-                        <span
-                          className="cursor-grab text-slate-400 hover:text-slate-600 active:cursor-grabbing"
-                          title="按住拖拽至左侧目标段落"
-                        >
-                          <GripVertical className="h-3.5 w-3.5" />
-                        </span>
-                      )}
                       <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[11px] font-semibold text-slate-700">
                         #{turn.index + 1}
                       </span>
@@ -179,18 +165,16 @@ export const TurnStreamSidebar: React.FC<Props> = ({
                     </div>
 
                     <div className="flex items-center gap-1">
+                      {turn.disposition === 'main' && <button type="button" onClick={() => onEditTurn(turn.id)}
+                        className="rounded border bg-white px-2 py-0.5 text-[11px]">编辑段落</button>}
                       {!isExcluded && !isMounted && counts.main > 1 && (
                         <button
                           type="button"
                           onClick={() => onSelectTurnForMount(turn.id)}
-                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 text-[11px] font-medium transition ${
-                            isPending
-                              ? 'border-indigo-600 bg-indigo-600 text-white'
-                              : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-300 hover:text-indigo-600'
-                          }`}
+                          className="inline-flex items-center gap-1 rounded border bg-white px-2 py-0.5 text-[11px] text-indigo-700"
                         >
                           <Pin className="h-3 w-3" />
-                          <span>{isPending ? '点选左栏中…' : '挂载到段落'}</span>
+                          <span>挂载到段落</span>
                         </button>
                       )}
 
@@ -240,20 +224,22 @@ export const TurnStreamSidebar: React.FC<Props> = ({
                   </div>
 
                   {turn.quotedSnippets.length > 0 && (
-                    <p className="mt-1.5 truncate rounded border-l-2 border-indigo-300 bg-slate-100/80 px-2 py-0.5 text-[11px] text-slate-500">
+                    <p className="mt-1 truncate rounded border-l-2 border-indigo-300 bg-slate-100/80 px-2 py-0.5 text-[11px] text-slate-500">
                       引用：“{turn.quotedSnippets[0]}”
                     </p>
                   )}
 
-                  <p
-                    className={`mt-1.5 line-clamp-2 text-xs font-medium ${
+                  <button type="button" title="定位网页原文"
+                    onClick={() => setMissingOriginal(onRevealOriginal(turn.id) ? null : turn.id)}
+                    className={`mt-1.5 line-clamp-2 text-left hover:underline text-xs font-medium ${
                       isExcluded
                         ? 'line-through text-slate-400'
                         : 'text-slate-800'
                     }`}
                   >
                     {turn.cleanUserPrompt}
-                  </p>
+                  </button>
+                  {missingOriginal === turn.id && <p role="status" className="text-xs text-slate-500">这一轮未能在当前页面唯一定位，可滚动原文后重试。</p>}
                 </div>
               );
             })}

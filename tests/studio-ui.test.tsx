@@ -1,11 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { CurationStudio } from '@/components/CurationStudio';
 import { chatgptAdapter } from '@/utils/adapters/chatgpt';
 import { extractInitialCuratedDocument } from '@/utils/adapters/registry';
 
 describe('CurationStudio UI Integration', () => {
-  it('renders dual-pane studio, auto-mounts quote follow-up, excludes off-track turn, and switches to AI Restructure view', async () => {
+  it('renders a docked studio, auto-mounts quote follow-up, excludes off-track turn, and switches to AI Restructure view', async () => {
     const html = `
       <!doctype html>
       <html data-cc-platform="chatgpt" data-cc-conv-key="test:ui-conv">
@@ -64,6 +64,13 @@ describe('CurationStudio UI Integration', () => {
     expect(screen.getByText(/段落挂载 1 处/)).toBeTruthy();
     expect(screen.getByText(/剔除跑偏 0 轮/)).toBeTruthy();
 
+    fireEvent.click(screen.getAllByRole('button', { name: '挂载到段落' })[1]);
+    expect(screen.getByRole('combobox', { name: '目标轮次' })).toBeTruthy();
+    fireEvent.click(screen.getAllByRole('button', { name: '作为追问嵌套于此' })[0]);
+    expect(screen.getByText(/段落挂载 2 处/)).toBeTruthy();
+    // Return the manually mounted turn before testing exclusion.
+    fireEvent.click(screen.getAllByRole('button', { name: '放回主干' })[0]);
+
     // 点击右栏第 2 轮的「跑偏」剔除按钮
     const excludeButtons = screen.getAllByRole('button', { name: '跑偏' });
     fireEvent.click(excludeButtons[1]);
@@ -84,6 +91,40 @@ describe('CurationStudio UI Integration', () => {
     expect(
       screen.getByRole('button', { name: /免 Key：复制重构 Prompt/ })
     ).toBeTruthy();
+  });
+
+  it('reveals the matching original answer despite different live indices, and cleans up the dock', () => {
+    const article = (index: number, question: string, answer: string) => `<article data-testid="conversation-turn-${index}" data-turn="user">
+      <div data-message-author-role="user">${question}</div>
+      <div data-message-author-role="assistant"><p class="markdown">${answer}</p></div>
+    </article>`;
+    const older = article(1, 'Older question', 'Older answer');
+    const latest = article(2, 'Latest question', 'Latest answer');
+    const fixture = new DOMParser().parseFromString(older + latest, 'text/html');
+    const conversation = document.createElement('main');
+    conversation.innerHTML = latest;
+    document.body.append(conversation);
+    try {
+      const rawTurns = chatgptAdapter.extractTurns(fixture);
+      const initialDoc = extractInitialCuratedDocument(chatgptAdapter, new URL('https://chatgpt.com/c/dock'), fixture);
+      const original = chatgptAdapter.getAssistantElementsByTurn(document)[0][0];
+      const scroll = vi.fn();
+      original.scrollIntoView = scroll;
+      const pane = render(<CurationStudio initialDoc={initialDoc} rawTurns={rawTurns}
+        pendingAnchors={[]} adapter={chatgptAdapter} onClose={() => {}} />);
+      const dock = screen.getByRole('region', { name: '会话编排工作台' });
+      expect(dock.textContent).not.toContain('Latest answer');
+      fireEvent.click(screen.getByRole('button', { name: 'Latest question' }));
+      expect(scroll).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Older question' }));
+      expect(screen.getByRole('status').textContent).toContain('未能');
+      expect(scroll).toHaveBeenCalledOnce();
+      expect(document.querySelector('style[data-threadweave-dock]')).not.toBeNull();
+      pane.unmount();
+      expect(document.querySelector('style[data-threadweave-dock]')).toBeNull();
+    } finally {
+      conversation.remove();
+    }
   });
 
   it('supports deleting and restoring a paragraph block and toggling Markdown rendered preview vs raw source', () => {
@@ -125,8 +166,10 @@ describe('CurationStudio UI Integration', () => {
       />
     );
 
-    // 默认画布处于「渲染预览」模式，**useState** 被渲染为 <strong>
-    expect(container.querySelector('section strong')?.textContent).toBe('useState');
+    // The dock starts with a list of questions, not a copy of the answers.
+    expect(screen.queryByText(/多余的寒暄内容/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: '编辑段落' }));
+    expect(screen.getByText('useState').tagName).toBe('STRONG');
 
     // 删除第二段
     const deleteButtons = screen.getAllByRole('button', { name: '删除' });
@@ -137,7 +180,9 @@ describe('CurationStudio UI Integration', () => {
     expect(screen.getByText('已删除（导出时跳过）')).toBeTruthy();
     expect(screen.getByText(/保留 1 \/ 2 段（已删 1 段）/)).toBeTruthy();
 
-    // 切换到右栏「Markdown 实时预览」标签
+    fireEvent.click(screen.getByRole('button', { name: '返回轮次' }));
+
+    // Switch to the on-demand preview.
     const previewTabBtn = screen.getByRole('button', {
       name: /Markdown 实时预览/,
     });
@@ -157,9 +202,14 @@ describe('CurationStudio UI Integration', () => {
     expect(pre?.textContent).toContain('**useState**');
     expect(pre?.textContent).not.toContain('多余的寒暄内容，待删除');
 
-    // 点击「恢复段落」，源码预览立即恢复第二段
+    // Reopen the editor, restore the block and check the updated export.
+    fireEvent.click(screen.getByRole('button', { name: /对话流分拣/ }));
+    fireEvent.click(screen.getByRole('button', { name: '编辑段落' }));
     const restoreBtn = screen.getByRole('button', { name: '恢复段落' });
     fireEvent.click(restoreBtn);
+    fireEvent.click(screen.getByRole('button', { name: '返回轮次' }));
+    fireEvent.click(screen.getByRole('button', { name: /Markdown 实时预览/ }));
+    fireEvent.click(screen.getByRole('button', { name: '源码' }));
 
     expect(container.querySelector('aside pre')?.textContent).toContain(
       '多余的寒暄内容，待删除'

@@ -1,17 +1,23 @@
 import { extractInlineQuotesFromPrompt } from '../core/anchor-matcher';
 import type { ContentBlock, ConversationTurn } from '../core/models';
 import { findBestMatchingBlock } from '../core/text-fingerprint';
-import type { PlatformAdapter } from './chatgpt';
-import { htmlElementToContentBlocks } from './html-to-blocks';
+import type { PlatformAdapter } from './types';
+import { conversationKey } from './sites';
+import { findTranscriptScroller, readMountedOutline } from './outline';
+import { t } from '../i18n';
+import { readAnswerBlocks } from './html-to-blocks';
+
+const TRANSCRIPT_SCROLLER = 'infinite-scroller.chat-history';
 
 function collectGeminiPairs(doc: Document): Array<{
   userEl: Element;
   assistantEls: Element[];
 }> {
   // 优先扫描 Gemini 的 conversation-container 结对结构
-  const containers = Array.from(
-    doc.querySelectorAll('.conversation-container, [data-test-id="conversation-turn"]')
-  );
+  const transcript = doc.querySelector(TRANSCRIPT_SCROLLER) ?? doc;
+  const turnSelector = '.conversation-container, conversation-container, [data-test-id="conversation-turn"]';
+  const containers = Array.from(transcript.querySelectorAll(turnSelector))
+    .filter(container => !container.parentElement?.closest(turnSelector));
   const pairs: Array<{ userEl: Element; assistantEls: Element[] }> = [];
 
   if (containers.length > 0) {
@@ -37,7 +43,7 @@ function collectGeminiPairs(doc: Document): Array<{
 
   // 通用自定义标签顺序扫描（user-query + model-response）
   const streamNodes = Array.from(
-    doc.querySelectorAll('user-query, model-response')
+    transcript.querySelectorAll('user-query, model-response')
   );
   for (const node of streamNodes) {
     const tag = node.tagName.toLowerCase();
@@ -97,27 +103,55 @@ function extractGeminiUserPrompt(userEl: Element): {
   };
 }
 
+function buildGeminiTurn(pair: ReturnType<typeof collectGeminiPairs>[number], idx: number,
+  getContentRoot: (el: Element) => Element): ConversationTurn {
+  const turnId = `turn_${idx}`;
+  const user = extractGeminiUserPrompt(pair.userEl);
+  const mergedBlocks: ContentBlock[] = [];
+
+  for (const mEl of pair.assistantEls) {
+    const contentRoot = getContentRoot(mEl);
+    const subBlocks = readAnswerBlocks(contentRoot);
+    for (const sb of subBlocks) {
+      mergedBlocks.push({
+        ...sb,
+        id: `${turnId}_b${mergedBlocks.length}`,
+      });
+    }
+  }
+
+  return {
+    id: turnId,
+    index: idx,
+    userPrompt: user.rawPrompt,
+    cleanUserPrompt: user.cleanPrompt,
+    quotedSnippets: user.quotes,
+    assistantBlocks: mergedBlocks,
+    disposition: 'main',
+  };
+}
+
+// A recent settled prefix is reusable only on this very transcript and route.
+// We still read the current DOM, including newly appended/edited answers.
+const loadedPrefix = new WeakMap<HTMLElement, { first: Element; href?: string; checked: number }>();
+
 export const geminiAdapter: PlatformAdapter = {
   id: 'gemini',
   label: 'Google Gemini',
 
-  matches(url: URL, doc: Document): boolean {
-    if (doc.documentElement.getAttribute('data-cc-platform') === 'gemini') {
-      return true;
-    }
-    return url.hostname === 'gemini.google.com';
+  getTranscriptScroller: doc => findTranscriptScroller(doc, TRANSCRIPT_SCROLLER),
+
+  getMountedOutline(doc) {
+    const scope = this.getTranscriptScroller(doc) ?? doc.querySelector('main') ?? doc;
+    return readMountedOutline(scope, 'user-query, .user-query-container, .query-text',
+      'message-content, .model-response-text, model-response');
   },
 
-  getConversationKey(url: URL, doc: Document): string {
-    const explicitKey = doc.documentElement.getAttribute('data-cc-conv-key');
-    if (explicitKey) return explicitKey;
-    const match = url.pathname.match(/\/app\/([a-zA-Z0-9_-]+)/);
-    return match ? `gemini:${match[1]}` : `gemini:${url.pathname}`;
-  },
+  getConversationKey(url, doc) { return conversationKey('gemini', url, doc); },
 
   getConversationTitle(doc: Document): string {
     const selectedNav = doc.querySelector(
-      '.conversation.selected .conversation-title, [data-test-id="conversation-title"]'
+      '.conversation.selected .conversation-title, [aria-current="page"] .title-text, [aria-current="page"] [data-test-id="conversation-title"]'
     );
     const navText = selectedNav?.textContent?.trim();
     if (navText) return navText;
@@ -126,37 +160,69 @@ export const geminiAdapter: PlatformAdapter = {
       .replace(/\s*[-|–]\s*Google Gemini\s*$/i, '')
       .replace(/^Google Gemini$/i, '')
       .trim();
-    return raw || 'Gemini 会话整理';
+    return raw || t('geminiTitle');
   },
 
   extractTurns(doc: Document): ConversationTurn[] {
     const pairs = collectGeminiPairs(doc);
-    return pairs.map((pair, idx) => {
-      const turnId = `turn_${idx}`;
-      const user = extractGeminiUserPrompt(pair.userEl);
-      const mergedBlocks: ContentBlock[] = [];
+    return pairs.map((pair, idx) => buildGeminiTurn(pair, idx, el => this.getContentRoot(el)));
+  },
 
-      for (const mEl of pair.assistantEls) {
-        const contentRoot = this.getContentRoot(mEl);
-        const subBlocks = htmlElementToContentBlocks(contentRoot, turnId);
-        for (const sb of subBlocks) {
-          mergedBlocks.push({
-            ...sb,
-            id: `${turnId}_b${mergedBlocks.length}`,
-          });
+  extractTurnAt(doc, index) {
+    const pair = collectGeminiPairs(doc)[index];
+    return pair ? buildGeminiTurn(pair, index, el => this.getContentRoot(el)) : null;
+  },
+
+  async extractAllTurnsAsync(doc, onProgress, onLimited) {
+    // Older turns are prepended in the transcript. Do not scroll the history sidebar.
+    const scroller = this.getTranscriptScroller(doc);
+    if (!scroller || scroller.clientHeight === 0) return this.extractTurns(doc);
+    const original = scroller.scrollTop;
+    const initialHeight = scroller.scrollHeight;
+    const reverse = doc.defaultView?.getComputedStyle(scroller).flexDirection === 'column-reverse';
+    const href = doc.defaultView?.location.href;
+    const queries = scroller.getElementsByTagName('user-query');
+    const previous = loadedPrefix.get(scroller);
+    const loading = () => !!scroller.querySelector('[aria-busy="true"]') ||
+      Array.from(scroller.querySelectorAll('[role="progressbar"], [data-test-id="loading-history-spinner"], [data-test-id="loading-content-spinner"]'))
+        .some(el => el.getClientRects().length > 0);
+    if (previous && previous.href === href && previous.first === queries[0] &&
+        Date.now() - previous.checked < 30_000 && !loading()) return this.extractTurns(doc);
+
+    let first = queries[0];
+    let count = queries.length;
+    let height = initialHeight;
+    let quietSince = Date.now();
+    const deadline = quietSince + 45_000;
+    const triggerPage = () => {
+      scroller.scrollTop = reverse ? scroller.clientHeight - scroller.scrollHeight : 0;
+      scroller.dispatchEvent(new Event('scroll'));
+    };
+    try {
+      onProgress?.(count);
+      triggerPage();
+      while (Date.now() < deadline) {
+        await new Promise(resolve => setTimeout(resolve, 150));
+        if (!scroller.isConnected || href !== doc.defaultView?.location.href) return [];
+        if (queries[0] !== first || queries.length !== count || scroller.scrollHeight !== height) {
+          if (queries.length !== count) onProgress?.(queries.length);
+          first = queries[0];
+          count = queries.length;
+          height = scroller.scrollHeight;
+          quietSince = Date.now();
+          triggerPage();
+        } else if (loading()) {
+          quietSince = Date.now();
+        } else if (Date.now() - quietSince >= 2400) {
+          if (first) loadedPrefix.set(scroller, { first, href, checked: Date.now() });
+          break;
         }
       }
-
-      return {
-        id: turnId,
-        index: idx,
-        userPrompt: user.rawPrompt,
-        cleanUserPrompt: user.cleanPrompt,
-        quotedSnippets: user.quotes,
-        assistantBlocks: mergedBlocks,
-        disposition: 'main',
-      };
-    });
+      if (Date.now() >= deadline) onLimited?.();
+      return this.extractTurns(doc);
+    } finally {
+      scroller.scrollTop = original + (reverse ? 0 : scroller.scrollHeight - initialHeight);
+    }
   },
 
   resolveSelectionBlock(selection: Selection, doc: Document) {
@@ -178,8 +244,7 @@ export const geminiAdapter: PlatformAdapter = {
     );
     if (turnIdx < 0) return null;
 
-    const turns = this.extractTurns(doc);
-    const turn = turns[turnIdx];
+    const turn = buildGeminiTurn(pairs[turnIdx], turnIdx, el => this.getContentRoot(el));
     if (!turn || turn.assistantBlocks.length === 0) return null;
 
     const matchedBlock =

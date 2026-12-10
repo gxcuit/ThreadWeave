@@ -5,16 +5,27 @@ import {
   type CuratedDocument,
   type PendingQuoteAnchor,
 } from '../core/models';
-import { chatgptAdapter, type PlatformAdapter } from './chatgpt';
+import { chatgptAdapter } from './chatgpt';
+import type { PlatformAdapter } from './types';
+import { siteForUrl, type SiteId } from './sites';
 import { geminiAdapter } from './gemini';
 
-const ADAPTERS: PlatformAdapter[] = [chatgptAdapter, geminiAdapter];
+const ADAPTERS: Record<SiteId, PlatformAdapter> = { chatgpt: chatgptAdapter, gemini: geminiAdapter };
 
 export function resolveAdapter(
   url: URL = new URL(window.location.href),
   doc: Document = document
 ): PlatformAdapter | null {
-  return ADAPTERS.find((adapter) => adapter.matches(url, doc)) ?? null;
+  const site = siteForUrl(url);
+  if (site) return ADAPTERS[site];
+  const fixture = doc.documentElement.getAttribute('data-cc-platform');
+  if (
+    url.pathname === '/playground.html' &&
+    doc.documentElement.hasAttribute('data-cc-conv-key') &&
+    (['chrome-extension:', 'moz-extension:'].includes(url.protocol) || url.hostname === 'localhost') &&
+    fixture && Object.hasOwn(ADAPTERS, fixture)
+  ) return ADAPTERS[fixture as SiteId];
+  return null;
 }
 
 export function extractInitialCuratedDocument(

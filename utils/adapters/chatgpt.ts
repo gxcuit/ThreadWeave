@@ -1,36 +1,14 @@
 import { extractInlineQuotesFromPrompt } from '../core/anchor-matcher';
-import type { ContentBlock, ConversationTurn, PlatformId } from '../core/models';
+import type { ContentBlock, ConversationTurn } from '../core/models';
 import { findBestMatchingBlock } from '../core/text-fingerprint';
-import { htmlElementToContentBlocks } from './html-to-blocks';
+import { readAnswerBlocks } from './html-to-blocks';
 
-export interface PlatformAdapter {
-  readonly id: PlatformId;
-  readonly label: string;
-  matches(url: URL, doc: Document): boolean;
-  getConversationKey(url: URL, doc: Document): string;
-  getConversationTitle(doc: Document): string;
-  extractTurns(doc: Document): ConversationTurn[];
-  /**
-   * 针对开启了虚拟滚动列表（如 ChatGPT 长会话）的页面，异步扫描并采集全量对话轮次
-   */
-  extractAllTurnsAsync?(
-    doc: Document,
-    onProgress?: (collectedCount: number) => void
-  ): Promise<ConversationTurn[]>;
-  resolveSelectionBlock(
-    selection: Selection,
-    doc: Document
-  ): {
-    turnIndex: number;
-    blockFingerprint: string;
-    quotedText: string;
-  } | null;
-  insertQuoteToComposer(quotedText: string, doc: Document): boolean;
-  /** 每轮 AI 回答的 DOM 容器（数组下标与 extractTurns 的 index 一一对应） */
-  getAssistantElementsByTurn(doc: Document): Element[][];
-  /** AI 回答容器内真正承载 Markdown 渲染内容的根节点 */
-  getContentRoot(assistantEl: Element): Element;
-}
+import type { PlatformAdapter } from './types';
+import { conversationKey } from './sites';
+import { findTranscriptScroller, readMountedOutline } from './outline';
+import { t } from '../i18n';
+
+const TRANSCRIPT_SCROLLER = '[data-app-action-timeline-scroll], .thread-scroll-container, [role="region"][aria-label="Conversation"]';
 
 const SR_ONLY_SELECTOR =
   '.sr-only, .visually-hidden, .screen-reader-only, [class*="sr-only"], [class*="visually-hidden"]';
@@ -630,7 +608,7 @@ function buildTurnFromPair(
 
   for (const aEl of pair.assistantEls) {
     const contentRoot = getContentRoot(aEl);
-    const subBlocks = htmlElementToContentBlocks(contentRoot, turnId);
+    const subBlocks = readAnswerBlocks(contentRoot);
     for (const sb of subBlocks) {
       mergedBlocks.push({
         ...sb,
@@ -677,7 +655,7 @@ export function clearChatGPTVirtualizedCache(): void {
 }
 
 function isTurnElementHydrated(turnEl: Element): boolean {
-  if (!hasExplicitAssistantSignal(turnEl)) return true;
+  if (!hasExplicitAssistantSignal(turnEl)) return Boolean(turnEl.textContent?.trim());
   const roots = findVisibleMarkdownRoots(turnEl);
   return (
     roots.length > 0 &&
@@ -698,13 +676,14 @@ async function waitViewportTurnsHydrated(
 ): Promise<void> {
   const start = Date.now();
   const win = doc.defaultView;
-  const vh = win?.innerHeight || scroller.clientHeight || 800;
+  const bounds = scroller.getBoundingClientRect();
+  const bottom = bounds.height > 0 ? bounds.bottom : (win?.innerHeight || 800);
 
   while (Date.now() - start < maxWaitMs) {
     const turnEls = Array.from(scroller.querySelectorAll('[data-turn-key]'));
     const visible = turnEls.filter((el) => {
       const r = el.getBoundingClientRect();
-      return (r.width > 0 || r.height > 0) && r.bottom > -100 && r.top < vh + 220;
+      return (r.width > 0 || r.height > 0) && r.bottom > bounds.top - 100 && r.top < bottom + 100;
     });
     const targets = visible.length > 0 ? visible : turnEls.slice(0, 1);
     if (targets.length > 0 && targets.every(isTurnElementHydrated)) {
@@ -728,27 +707,25 @@ export const chatgptAdapter: PlatformAdapter = {
   id: 'chatgpt',
   label: 'ChatGPT',
 
-  matches(url: URL, doc: Document): boolean {
-    if (doc.documentElement.getAttribute('data-cc-platform') === 'chatgpt') {
-      return true;
-    }
-    return (
-      url.hostname === 'chatgpt.com' ||
-      url.hostname.endsWith('.chatgpt.com') ||
-      url.hostname === 'chat.openai.com'
-    );
+  getTranscriptScroller: doc => findTranscriptScroller(doc, TRANSCRIPT_SCROLLER),
+
+  getMountedOutline(doc) {
+    const scope = this.getTranscriptScroller(doc) ??
+      doc.querySelector('[data-rail-chat-transcript="true"], [aria-label="Conversation"], #thread, main') ?? doc;
+    return readMountedOutline(scope, `${USER_NODE_SELECTOR}, [data-turn="user"]`,
+      `${ASSISTANT_NODE_SELECTOR}, [data-turn="assistant"], [data-turn="agent"], [data-turn="model"]`, MARKDOWN_ROOT_SELECTOR);
   },
 
-  getConversationKey(url: URL, doc: Document): string {
-    const explicitKey = doc.documentElement.getAttribute('data-cc-conv-key');
-    if (explicitKey) return explicitKey;
-    const match = url.pathname.match(/\/c\/([a-zA-Z0-9-]+)/);
-    return match ? `chatgpt:${match[1]}` : `chatgpt:${url.pathname}`;
-  },
+  getConversationKey(url, doc) { return conversationKey('chatgpt', url, doc); },
 
   getConversationTitle(doc: Document): string {
     const raw = (doc.title || '').replace(/\s*[-|–]\s*ChatGPT\s*$/i, '').trim();
-    return raw && raw.toLowerCase() !== 'chatgpt' ? raw : 'ChatGPT 会话整理';
+    return raw && raw.toLowerCase() !== 'chatgpt' ? raw : t('chatgptTitle');
+  },
+
+  extractTurnAt(doc, index) {
+    const pair = collectAssistantContainers(doc)[index];
+    return pair ? buildTurnFromPair(pair, index, el => this.getContentRoot(el)) : null;
   },
 
   extractTurns(doc: Document): ConversationTurn[] {
@@ -760,11 +737,10 @@ export const chatgptAdapter: PlatformAdapter = {
 
   async extractAllTurnsAsync(
     doc: Document,
-    onProgress?: (collectedCount: number) => void
+    onProgress?: (collectedCount: number) => void,
+    onLimited?: () => void
   ): Promise<ConversationTurn[]> {
-    const scroller = doc.querySelector<HTMLElement>(
-      '[data-app-action-timeline-scroll], .thread-scroll-container, [role="region"][aria-label="Conversation"]'
-    );
+    const scroller = this.getTranscriptScroller(doc);
     const initialVtEls = scroller
       ? Array.from(scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]'))
       : [];
@@ -789,7 +765,7 @@ export const chatgptAdapter: PlatformAdapter = {
     );
     const initialAllHydrated = initialVtEls.every((vt) => {
       const tk = vt.querySelector('[data-turn-key]');
-      return !tk || isTurnElementHydrated(tk);
+      return !!tk && isTurnElementHydrated(tk);
     });
 
     // 快速通道 1：所有虚拟项均已挂载在 DOM 中且无顶部/底部折叠缺口
@@ -805,6 +781,7 @@ export const chatgptAdapter: PlatformAdapter = {
       if (keys.length === turns.length && keys.length > 0) {
         const map = new Map<string, ConversationTurn>();
         keys.forEach((k, i) => map.set(k, turns[i]));
+        virtualizedSessionCache.clear();
         virtualizedSessionCache.set(convKey, { orderedKeys: keys, turnsByKey: map });
       }
       return turns;
@@ -850,10 +827,8 @@ export const chatgptAdapter: PlatformAdapter = {
       }
     }
 
-    // 完整采集通道：
-    // 1) 先回到顶部触发 ChatGPT 历史分页全量加载；
-    // 2) 临时撑高滚动容器（父级 overflow:hidden 裁剪无闪烁），让 TALVT 虚拟列表与 IntersectionObserver 一次性挂载并水合全部轮次；
-    // 3) 若仍存在超出超大高度的剩余虚拟区（或纯 scroll 驱动环境），自动衔接跨步滚动兜底，最后恢复原滚动位置。
+    // Walk the virtual window in reading order. Do not force the app to render
+    // a 600,000px viewport or fire resize events across the entire host page.
     const origScrollTop = scroller.scrollTop;
     const atBottomInitially =
       scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight) <= 250;
@@ -862,30 +837,9 @@ export const chatgptAdapter: PlatformAdapter = {
     const orderedKeys: string[] = [];
     const turnsByKey = new Map<string, ConversationTurn>();
 
-    const harvestMountedHydratedTurns = () => {
-      const tkList = Array.from(scroller.querySelectorAll('[data-turn-key]'));
-      for (const tkEl of tkList) {
-        const key = tkEl.getAttribute('data-turn-key');
-        if (!key || !isTurnElementHydrated(tkEl)) continue;
-        const prev = turnsByKey.get(key);
-        const extracted = extractTurnFromTurnKeyElement(tkEl, (el) =>
-          this.getContentRoot(el)
-        );
-        if (extracted) {
-          if (!turnsByKey.has(key)) {
-            orderedKeys.push(key);
-          }
-          if (
-            !prev ||
-            extracted.assistantBlocks.length >= prev.assistantBlocks.length
-          ) {
-            turnsByKey.set(key, extracted);
-          }
-          onProgress?.(turnsByKey.size);
-        }
-      }
-    };
-
+    let reachedEnd = false;
+    let missingTurn = false;
+    const unresolved = new Set<string>();
     try {
       scroller.style.overflowAnchor = 'none';
       scroller.style.scrollBehavior = 'auto';
@@ -894,6 +848,7 @@ export const chatgptAdapter: PlatformAdapter = {
       let lastFirstKey: string | null = null;
       let sameFirstKeyTicks = 0;
       for (let p = 0; p < 25; p++) {
+        if (!scroller.isConnected || (doc.defaultView && doc.defaultView.location.href !== urlStr)) return [];
         scroller.scrollTop = 0;
         scroller.dispatchEvent(new Event('scroll'));
         await sleepMs(90);
@@ -911,147 +866,109 @@ export const chatgptAdapter: PlatformAdapter = {
           scroller.scrollTop <= 5
         ) {
           sameFirstKeyTicks++;
-          if (sameFirstKeyTicks >= 4) break;
+          if (sameFirstKeyTicks >= 4 && !scroller.querySelector('[aria-busy="true"]')) break;
         } else {
           sameFirstKeyTicks = 0;
           lastFirstKey = firstKey;
         }
       }
 
-      // 阶段 2：临时扩展滚动视口高度以解除虚拟列表裁剪，一次性并发水合全量对话轮次
-      const win = doc.defaultView;
-      scroller.style.cssText = `${prevCss}; height: 600000px !important; max-height: none !important; min-height: 600000px !important; overflow-anchor: none !important; scroll-behavior: auto !important;`;
-      scroller.scrollTop = 0;
-      win?.dispatchEvent(new Event('resize'));
-      scroller.dispatchEvent(new Event('scroll'));
+      const deadline = Date.now() + 60_000;
+      let lastReported = 0;
+      while (Date.now() < deadline) {
+        if (!scroller.isConnected || (doc.defaultView && doc.defaultView.location.href !== urlStr)) return [];
+        await waitViewportTurnsHydrated(scroller, doc, 750);
+        if (!scroller.isConnected || (doc.defaultView && doc.defaultView.location.href !== urlStr)) return [];
+        const vtList = Array.from(
+          scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]')
+        );
+        const marginTop = getMarginTop(vtList);
+        let runningOffset = marginTop;
+        let continuousHydratedBottom = marginTop;
+        let lastHydrated: HTMLElement | undefined;
+        let brokeChain = false;
+        const scrollerBounds = scroller.getBoundingClientRect();
 
-      let prevMountedCount = 0;
-      let stableHydratedTicks = 0;
-      const expandDeadline = Date.now() + 8500;
-      while (Date.now() < expandDeadline) {
-        scroller.scrollTop = 0;
-        await sleepMs(80);
-        const tks = Array.from(scroller.querySelectorAll('[data-turn-key]'));
-        const hydratedNow = tks.filter(isTurnElementHydrated).length;
-        if (hydratedNow > turnsByKey.size) {
-          onProgress?.(hydratedNow);
-        }
-        const allReady = tks.length > 0 && hydratedNow === tks.length;
-        if (allReady && tks.length === prevMountedCount) {
-          stableHydratedTicks++;
-          if (stableHydratedTicks >= 3) break;
-        } else {
-          stableHydratedTicks = 0;
-        }
-        prevMountedCount = tks.length;
-      }
+        for (const vt of vtList) {
+          const h = vt.offsetHeight;
+          const tkEl = vt.querySelector('[data-turn-key]');
+          const key = tkEl?.getAttribute('data-turn-key');
+          const hydrated = tkEl ? isTurnElementHydrated(tkEl) : false;
 
-      harvestMountedHydratedTurns();
-
-      // 恢复原始容器样式，检查是否仍有未覆盖的虚拟滚动区（兼容非 ResizeObserver 驱动场景）
-      scroller.style.cssText = prevCss;
-      win?.dispatchEvent(new Event('resize'));
-      await sleepMs(30);
-
-      const vtAfterExpand = Array.from(
-        scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]')
-      );
-      const spanAfterExpand = vtAfterExpand.reduce(
-        (s, v) => s + v.offsetHeight + 12,
-        0
-      );
-      const needsScrollFallback =
-        orderedKeys.length <= initialVtEls.length &&
-        scroller.scrollHeight -
-          (getMarginTop(vtAfterExpand) + spanAfterExpand) >
-          180;
-
-      if (needsScrollFallback) {
-        scroller.style.scrollBehavior = 'auto';
-        scroller.scrollTop = 0;
-        scroller.dispatchEvent(new Event('scroll'));
-        await sleepMs(40);
-
-        for (let step = 0; step < 80; step++) {
-          await waitViewportTurnsHydrated(scroller, doc, 750);
-          const vtList = Array.from(
-            scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]')
-          );
-          const marginTop = getMarginTop(vtList);
-          let runningOffset = marginTop;
-          let continuousHydratedBottom = marginTop;
-          let brokeChain = false;
-
-          for (const vt of vtList) {
-            const h = vt.offsetHeight;
-            const tkEl = vt.querySelector('[data-turn-key]');
-            const key = tkEl?.getAttribute('data-turn-key');
-            const hydrated = tkEl ? isTurnElementHydrated(tkEl) : false;
-
-            if (tkEl && key && hydrated) {
-              const prev = turnsByKey.get(key);
-              const extracted = extractTurnFromTurnKeyElement(tkEl, (el) =>
-                this.getContentRoot(el)
-              );
-              if (extracted) {
-                if (!turnsByKey.has(key)) orderedKeys.push(key);
-                if (
-                  !prev ||
-                  extracted.assistantBlocks.length >=
-                    prev.assistantBlocks.length
-                ) {
-                  turnsByKey.set(key, extracted);
-                }
-                onProgress?.(turnsByKey.size);
+          if (tkEl && key && (hydrated || turnsByKey.has(key))) {
+            if (!turnsByKey.has(key)) {
+              const turn = extractTurnFromTurnKeyElement(tkEl, (el) => this.getContentRoot(el));
+              if (turn) {
+                orderedKeys.push(key);
+                turnsByKey.set(key, turn);
               }
-              if (!brokeChain) continuousHydratedBottom = runningOffset + h;
-            } else if (key && turnsByKey.has(key)) {
-              if (!brokeChain) continuousHydratedBottom = runningOffset + h;
-            } else {
-              brokeChain = true;
             }
-            runningOffset += h + 12;
-          }
-
-          const maxScrollTop = Math.max(
-            0,
-            scroller.scrollHeight - scroller.clientHeight
-          );
-          if (scroller.scrollTop >= maxScrollTop - 5 && !brokeChain) break;
-
-          const minAdvance =
-            scroller.scrollTop + Math.max(450, scroller.clientHeight * 0.8);
-          const nextScrollTop = Math.min(
-            maxScrollTop,
-            Math.max(minAdvance, continuousHydratedBottom - 80)
-          );
-          if (nextScrollTop <= scroller.scrollTop + 2) {
-            if (scroller.scrollTop >= maxScrollTop - 5) break;
-            scroller.scrollTop = Math.min(
-              maxScrollTop,
-              scroller.scrollTop + Math.max(500, scroller.clientHeight)
-            );
+            unresolved.delete(key);
+            if (!brokeChain) {
+              continuousHydratedBottom = runningOffset + h;
+              lastHydrated = vt;
+            }
           } else {
-            scroller.scrollTop = nextScrollTop;
+            const rect = vt.getBoundingClientRect();
+            if (key && (scrollerBounds.height === 0 || (rect.bottom > scrollerBounds.top && rect.top < scrollerBounds.bottom))) {
+              unresolved.add(key);
+            } else if (!key && rect.bottom > scrollerBounds.top && rect.top < scrollerBounds.bottom) {
+              missingTurn = true;
+            }
+            brokeChain = true;
           }
-          scroller.dispatchEvent(new Event('scroll'));
-          await sleepMs(35);
+          runningOffset += h + 12;
         }
+
+        const maxScrollTop = Math.max(
+          0,
+          scroller.scrollHeight - scroller.clientHeight
+        );
+        if (turnsByKey.size !== lastReported) {
+          lastReported = turnsByKey.size;
+          onProgress?.(lastReported);
+        }
+        if (scroller.scrollTop >= maxScrollTop - 1) {
+          reachedEnd = vtList.length > 0;
+          break;
+        }
+
+        // Overlap even on small viewports; a minimum of hundreds of
+        // pixels could skip turns entirely on narrow/short windows.
+        const step = Math.max(1, scroller.clientHeight * 0.75);
+        const from = scroller.scrollTop;
+        // Overscan already visited beyond the viewport can be skipped using its actual
+        // measured position. With no trustworthy geometry use overlapping steps.
+        const lastBottom = lastHydrated?.getBoundingClientRect().bottom;
+        const covered = !brokeChain && scrollerBounds.height > 0 && lastBottom !== undefined
+          ? from + lastBottom - scrollerBounds.top - scroller.clientHeight * 0.25
+          : from;
+        const desired = brokeChain ? Math.min(from + step, continuousHydratedBottom - 80) : Math.max(from + step, covered);
+        const next = Math.min(maxScrollTop, desired > from + 1 ? desired : from + step);
+        if (vtList.length === 0) missingTurn = true;
+        scroller.scrollTop = next;
+        if (scroller.scrollTop === from) break;
+        scroller.dispatchEvent(new Event('scroll'));
+        await sleepMs(35);
       }
     } finally {
       scroller.style.cssText = prevCss;
-      doc.defaultView?.dispatchEvent(new Event('resize'));
       scroller.scrollTop = atBottomInitially
         ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
         : origScrollTop;
       scroller.dispatchEvent(new Event('scroll'));
     }
 
-    if (orderedKeys.length === 0) {
-      return this.extractTurns(doc);
+    if (doc.defaultView && doc.defaultView.location.href !== urlStr) return [];
+    const limited = !reachedEnd || missingTurn || unresolved.size > 0 || orderedKeys.length === 0;
+    if (limited) onLimited?.();
+    if (orderedKeys.length === 0) return this.extractTurns(doc);
+    if (!limited) {
+      // Keep only the most recent complete walk; older snapshots may belong to a
+      // different SPA page/branch and should not accumulate across conversations.
+      virtualizedSessionCache.clear();
+      virtualizedSessionCache.set(convKey, { orderedKeys, turnsByKey });
     }
-
-    virtualizedSessionCache.set(convKey, { orderedKeys, turnsByKey });
     const fullTurns = orderedKeys
       .map((k) => turnsByKey.get(k))
       .filter((t): t is ConversationTurn => Boolean(t));
@@ -1078,8 +995,7 @@ export const chatgptAdapter: PlatformAdapter = {
     );
     if (turnIdx < 0) return null;
 
-    const turns = this.extractTurns(doc);
-    const turn = turns[turnIdx];
+    const turn = buildTurnFromPair(pairs[turnIdx], turnIdx, el => this.getContentRoot(el));
     if (!turn || turn.assistantBlocks.length === 0) return null;
 
     // 找出包含选中片段的最佳段落块（自动忽略 Markdown 粗体/反引号等符号差异）

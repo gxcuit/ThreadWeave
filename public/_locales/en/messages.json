@@ -8,11 +8,95 @@
     "description": "Short extension name where space is limited (max 12 chars)."
   },
   "extDescription": {
-    "message": "Weave ChatGPT & Gemini chats into structured Markdown: anchor follow-ups to paragraphs, prune tangents, clip & AI-restructure.",
+    "message": "Navigate ChatGPT and Gemini chats with an outline. Clip passages, organize follow-ups, and export structured Markdown notes.",
     "description": "Extension description shown in extension manager and Web Store (max 132 chars)."
   },
   "actionTitle": {
     "message": "ThreadWeave — Curate & Export AI Chats",
     "description": "Tooltip title for the browser toolbar action button."
+  },
+  "outline": {
+    "message": "Outline"
+  },
+  "outlineTop": {
+    "message": "Top"
+  },
+  "outlineBottom": {
+    "message": "Bottom"
+  },
+  "outlineMounted": {
+    "message": "Only questions and headings currently loaded on this page are listed."
+  },
+  "outlineEmpty": {
+    "message": "No loaded questions or headings."
+  },
+  "organize": {
+    "message": "Curate and export"
+  },
+  "scanning": {
+    "message": "Reading conversation turns…"
+  },
+  "onlyClips": {
+    "message": "Export clips only"
+  },
+  "turnScanLimited": {
+    "message": "Some turns may be missing. Edits in this scan won’t be saved; reopen the studio to retry."
+  },
+  "emptyTurns": {
+    "message": "No completed turns found. Finish a conversation turn before exporting."
+  },
+  "tagline": {
+    "message": "Clip passages, organize follow-ups and export Markdown"
+  },
+  "hoverClips": {
+    "message": "Show the + button beside paragraphs on hover"
+  },
+  "clipHint": {
+    "message": "Select text or add a paragraph, then choose Curate and export at the bottom right."
+  },
+  "openStudio": {
+    "message": "Open studio on this page"
+  },
+  "openSandbox": {
+    "message": "Open playground"
+  },
+  "aiSettings": {
+    "message": "AI restructuring settings (optional)"
+  },
+  "compatible": {
+    "message": "OpenAI-compatible / DeepSeek / Ollama"
+  },
+  "apiKey": {
+    "message": "API key (optional for local models)"
+  },
+  "model": {
+    "message": "Model"
+  },
+  "baseUrl": {
+    "message": "API base URL"
+  },
+  "chatgptTitle": {
+    "message": "ChatGPT conversation"
+  },
+  "geminiTitle": {
+    "message": "Gemini conversation"
+  },
+  "provider": {
+    "message": "AI provider"
+  },
+  "saved": {
+    "message": "Saved"
+  },
+  "save": {
+    "message": "Save AI settings"
+  },
+  "noTab": {
+    "message": "No active tab found."
+  },
+  "unsupported": {
+    "message": "Switch to ChatGPT or Gemini, or open the playground below."
+  },
+  "refresh": {
+    "message": "Refresh the ChatGPT or Gemini page to activate the extension."
   }
 }

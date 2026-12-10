@@ -1,3 +1,4 @@
+import { siteMatches } from './utils/adapters/sites';
 import { defineConfig } from 'wxt';
 
 export default defineConfig({
@@ -7,7 +8,6 @@ export default defineConfig({
     name: '__MSG_extName__',
     short_name: '__MSG_extShortName__',
     description: '__MSG_extDescription__',
-    version: '0.1.0',
     icons: {
       16: 'icon/16.png',
       32: 'icon/32.png',
@@ -25,9 +25,7 @@ export default defineConfig({
     },
     permissions: ['storage', 'activeTab', 'clipboardWrite'],
     host_permissions: [
-      'https://chatgpt.com/*',
-      'https://chat.openai.com/*',
-      'https://gemini.google.com/*',
+      ...siteMatches,
       'https://*/*',
       'http://localhost/*',
       'http://127.0.0.1/*',
@@ -35,11 +33,7 @@ export default defineConfig({
     web_accessible_resources: [
       {
         resources: ['icon/*.png'],
-        matches: [
-          'https://chatgpt.com/*',
-          'https://chat.openai.com/*',
-          'https://gemini.google.com/*',
-        ],
+        matches: siteMatches,
       },
     ],
   },

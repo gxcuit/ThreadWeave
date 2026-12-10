@@ -8,11 +8,95 @@
     "description": "Short extension name in Traditional Chinese (max 12 chars)."
   },
   "extDescription": {
-    "message": "將凌亂的 ChatGPT 與 Gemini 多輪對話編織為結構化 Markdown 筆記：劃詞引用錨定、剔除跑偏問答、追問歸位到對應段落、按需 AI 糾偏重構與高保真匯出。",
+    "message": "用大綱快速定位 ChatGPT 和 Gemini 對話，摘錄段落、歸位追問，並匯出結構化 Markdown 筆記。",
     "description": "Extension description in Traditional Chinese (max 132 chars)."
   },
   "actionTitle": {
     "message": "語織 · ThreadWeave — 整理並匯出 AI 對話",
     "description": "Tooltip title for the browser toolbar action button in Traditional Chinese."
+  },
+  "outline": {
+    "message": "大綱"
+  },
+  "outlineTop": {
+    "message": "頂部"
+  },
+  "outlineBottom": {
+    "message": "底部"
+  },
+  "outlineMounted": {
+    "message": "僅顯示目前頁面已載入的提問和回答標題。"
+  },
+  "outlineEmpty": {
+    "message": "沒有已載入的提問或標題。"
+  },
+  "organize": {
+    "message": "整理並匯出"
+  },
+  "scanning": {
+    "message": "正在讀取對話輪次…"
+  },
+  "onlyClips": {
+    "message": "僅匯出已選"
+  },
+  "turnScanLimited": {
+    "message": "本次讀取可能缺少部分輪次，編排修改不會儲存。可關閉工作台後重試。"
+  },
+  "emptyTurns": {
+    "message": "尚未偵測到完整問答，請先完成一輪對話後再匯出。"
+  },
+  "tagline": {
+    "message": "選擇性摘錄 · 追問段落歸位 · Markdown 匯出"
+  },
+  "hoverClips": {
+    "message": "滑鼠移至段落左側顯示「+ 新增此段」"
+  },
+  "clipHint": {
+    "message": "選取文字或新增段落後，在頁面右下角「整理並匯出」中查看。"
+  },
+  "openStudio": {
+    "message": "開啟目前頁面的編排工作台"
+  },
+  "openSandbox": {
+    "message": "開啟內建練習沙盒"
+  },
+  "aiSettings": {
+    "message": "AI 糾偏與重構設定（選用）"
+  },
+  "compatible": {
+    "message": "OpenAI 相容 / DeepSeek / Ollama"
+  },
+  "apiKey": {
+    "message": "API Key（本機模型可留空）"
+  },
+  "model": {
+    "message": "模型"
+  },
+  "baseUrl": {
+    "message": "API 基底網址"
+  },
+  "chatgptTitle": {
+    "message": "ChatGPT 對話整理"
+  },
+  "geminiTitle": {
+    "message": "Gemini 對話整理"
+  },
+  "provider": {
+    "message": "AI 服務供應商"
+  },
+  "saved": {
+    "message": "已儲存"
+  },
+  "save": {
+    "message": "儲存 AI 設定"
+  },
+  "noTab": {
+    "message": "找不到使用中的分頁。"
+  },
+  "unsupported": {
+    "message": "請先切換到 ChatGPT 或 Gemini，或開啟下方練習沙盒。"
+  },
+  "refresh": {
+    "message": "請重新整理目前的 ChatGPT 或 Gemini 頁面以啟用擴充功能。"
   }
 }

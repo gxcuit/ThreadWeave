@@ -1,4 +1,4 @@
-import type { PlatformAdapter } from './chatgpt';
+import type { PlatformAdapter } from './types';
 import {
   htmlFragmentToMarkdown,
   unwrapLayoutRoot,
@@ -77,8 +77,7 @@ export function resolveHoveredBlock(
   const rect = liveEl.getBoundingClientRect();
   if (rect.width === 0 && rect.height === 0) return null;
 
-  const turns = adapter.extractTurns(doc);
-  const turn = turns[turnIdx];
+  const turn = adapter.extractTurnAt(doc, turnIdx);
   if (!turn || turn.assistantBlocks.length === 0) return null;
 
   // 优先按下标精确对应，若存在隐藏噪音节点导致微调偏移则按文本指纹兜底对齐
@@ -123,8 +122,7 @@ export function buildSelectionClip(
   const resolved = adapter.resolveSelectionBlock(selection, doc);
   if (!resolved) return null;
 
-  const turns = adapter.extractTurns(doc);
-  const turn = turns[resolved.turnIndex];
+  const turn = adapter.extractTurnAt(doc, resolved.turnIndex);
   if (!turn) return null;
 
   const blockIdx = Math.max(

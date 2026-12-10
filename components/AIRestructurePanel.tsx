@@ -8,7 +8,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react';
-import type { PlatformAdapter } from '@/utils/adapters/chatgpt';
+import type { PlatformAdapter } from '@/utils/adapters/types';
 import { requestAIRestructure } from '@/utils/ai/messaging';
 import {
   buildAIRestructurePrompts,
@@ -151,7 +151,7 @@ export const AIRestructurePanel: React.FC<Props> = ({
   };
 
   return (
-    <div className="mx-auto flex h-full max-w-5xl flex-col gap-4 p-6 overflow-y-auto cc-scrollbar">
+    <div className="mx-auto flex h-full w-full flex-col gap-2 p-2 overflow-y-auto cc-scrollbar">
       {/* 顶部模式与手动触发控制卡片 */}
       <div className="rounded-2xl border border-indigo-200 bg-gradient-to-br from-indigo-50/80 via-white to-slate-50 p-5 shadow-sm space-y-4">
         <div className="flex flex-wrap items-start justify-between gap-3">
@@ -163,7 +163,7 @@ export const AIRestructurePanel: React.FC<Props> = ({
             <p className="mt-1 text-xs text-slate-600">
               将读取当前保留的 <strong>{built.includedTurnCount} 轮</strong>对话（已自动排除你标记跑偏的{' '}
               <strong>{built.skippedExcludedCount} 轮</strong>，并附带{' '}
-              <strong>{doc.mounts.length} 处</strong>段落挂载关系作为上下文提示）。生成结果独立保存在下方，不会覆盖左侧原话画布。
+              <strong>{doc.mounts.length} 处</strong>段落挂载关系作为上下文提示）。生成结果独立保存在下方，不会修改网页原文。
             </p>
           </div>
 
@@ -178,7 +178,7 @@ export const AIRestructurePanel: React.FC<Props> = ({
         </div>
 
         {/* 重构模式单选 */}
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="grid grid-cols-1 gap-2">
           <button
             type="button"
             onClick={() => setPreset('curate-restructure')}
@@ -251,7 +251,7 @@ export const AIRestructurePanel: React.FC<Props> = ({
               </div>
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-2">
               <div>
                 <label className="mb-1 block text-[11px] font-medium text-slate-600">
                   接口协议类型

@@ -24,6 +24,23 @@ const UI_HEADER_NOISE = new Set([
   'use code with caution.',
 ]);
 
+// Cache only host DOM roots, not curated documents. Any text, structural or
+// attribute mutation (including streaming output and math/link changes) invalidates the entry.
+const parsedAnswers = new WeakMap<Element, { blocks: ContentBlock[]; observer: MutationObserver }>();
+export function readAnswerBlocks(element: Element): readonly ContentBlock[] {
+  const cached = parsedAnswers.get(element);
+  if (cached && cached.observer.takeRecords().length === 0) return cached.blocks;
+  cached?.observer.disconnect();
+  const blocks = htmlElementToContentBlocks(element, 'answer');
+  const observer = new MutationObserver(() => {
+    observer.disconnect();
+    parsedAnswers.delete(element);
+  });
+  observer.observe(element, { subtree: true, attributes: true, childList: true, characterData: true });
+  parsedAnswers.set(element, { blocks, observer });
+  return blocks;
+}
+
 function detectCodeLanguage(preOrWrapper: Element): string {
   const codeEl = preOrWrapper.querySelector('code');
   if (codeEl) {

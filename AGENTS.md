@@ -9,8 +9,8 @@
 | 路径 | 职责 |
 | --- | --- |
 | `wxt.config.ts`、`entrypoints/` | 扩展配置和入口：页内注入（Shadow DOM）、工具栏弹窗、Playground、后台消息与模型请求。 |
-| `components/`、`assets/tailwind.css` | 页内工具、历史列表、编排工作台、摘录预览与样式。 |
-| `utils/adapters/` | 站点域名与路由、DOM 提取、历史列表扫描和 HTML 到内容块的转换。 |
+| `components/`、`assets/tailwind.css` | 页内工具、编排工作台、摘录预览与样式。 |
+| `utils/adapters/` | 站点域名与路由、DOM 提取和 HTML 到内容块的转换。 |
 | `utils/core/` | 数据模型、指纹与锚点匹配、编排 reducer、Markdown 导出。 |
 | `utils/storage/session-store.ts`、`utils/ai/` | 本地持久化、模型配置、Prompt 组装和请求。 |
 | `public/_locales/`、`utils/i18n.ts` | 扩展词条与翻译；Playground 和测试使用英文回退。 |
@@ -26,6 +26,6 @@
 
 ## 修改约定
 
-- **站点适配**：域名和会话路由统一放在 `utils/adapters/sites.ts`，不要在 WXT 配置、入口或注册表中重复维护。站点选择器放在对应适配器。历史目录与当前会话正文分开：目录按用户操作扫描同源侧栏，只读取标题、ID 和链接，不持久化目录，也不批量读取正文或调用私有 API。修复扫描行为时用去标识化 DOM 样例补回归测试；真实页面验证步骤见 [站点适配文档](docs/site-adapters.md)。
+- **站点适配**：域名和会话路由统一放在 `utils/adapters/sites.ts`，不要在 WXT 配置、入口或注册表中重复维护。站点选择器放在对应适配器。只提取用户已打开的会话正文，不扫描历史侧栏，也不批量读取正文或调用私有 API。修复扫描行为时用去标识化 DOM 样例补回归测试；真实页面验证步骤见 [站点适配文档](docs/site-adapters.md)。
 - **数据与权限**：沿用本地存储边界。只在用户主动运行 AI 重构时，把所需内容发往其配置的模型端点；不要在日志、测试样例或文档中放真实会话和 API 密钥。避免无关的权限扩张；权限或数据处理变化时同步检查 [商店说明](CHROMEWEBSTORE.md)。
-- **界面与文档**：扩展弹窗、页内入口和历史列表的新文案沿用 `t()`，同步维护 `en`、`zh_CN`、`zh_TW`。用户工作流变化时同步检查 `README.md` 和 `README.en.md`。涉及扩展 API 或发布时参考 [Chrome 扩展技能](.agents/skills/chrome-extensions/SKILL.md)；涉及 HTML、CSS 或客户端交互时先查阅 [现代 Web 指南](.agents/skills/modern-web-guidance/SKILL.md)。
+- **界面与文档**：扩展弹窗和页内入口的新文案沿用 `t()`，同步维护 `en`、`zh_CN`、`zh_TW`。用户工作流变化时同步检查 `README.md` 和 `README.en.md`。涉及扩展 API 或发布时参考 [Chrome 扩展技能](https://github.com/GoogleChrome/modern-web-guidance/blob/583b65a74d801452949eee62242c1e432b804b1e/skills/chrome-extensions/SKILL.md)；涉及 HTML、CSS 或客户端交互时先查阅 [现代 Web 指南](https://github.com/GoogleChrome/modern-web-guidance/blob/583b65a74d801452949eee62242c1e432b804b1e/skills/modern-web-guidance/SKILL.md)。

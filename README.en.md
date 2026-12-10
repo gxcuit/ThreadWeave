@@ -6,17 +6,26 @@
 
 A browser extension built for **ChatGPT** and **Google Gemini** long conversations (powered by **WXT + React + TypeScript + Manifest V3**). It solves the biggest pain points of exporting linear AI chats: **follow-up questions detached from the paragraphs they refer to**, **off-track or hallucinated turns cluttering the thread**, and **corrections buried at the bottom of the conversation**.
 
+## What's new in v0.3.0
+
+- The conversation outline jumps to loaded questions, answer headings, or either end of the chat without scanning the full thread.
+- The curation studio docks beside the original chat (or below it on narrow screens) and shows individual turn details on demand.
+- Improved long-chat reading on ChatGPT and older-message loading on Gemini. The popup and in-page controls support English, Simplified Chinese, and Traditional Chinese.
+
+[View the v0.3.0 release and download](https://github.com/gxcuit/ThreadWeave/releases/tag/v0.3.0)
+
 ## Visual Walkthrough
+
+**Quick navigation:** Open **Outline** at the bottom right to jump to a loaded prompt or answer heading, or choose **Top** or **Bottom**. The outline follows what the page loads without scanning the entire conversation. Use **Curate and export** for the full-thread workflow.
 
 ### 1. In-Page Quote Follow-Up & Block-Level Clipping
 Highlight any text in an AI response to reveal the floating **"Follow up on this | Add to Export"** pill, or hover to the left of any paragraph, list item, or code block to click `+` and collect key blocks on the fly.
 
 ![In-Page Selection & Block Clipping](./docs/screenshots/in-page-clipping.png)
 
-### 2. Two-Column Visual Curation Studio (Auto-Anchoring + Off-Track Pruning + Corrections)
-Open **Organize & Export** (`Alt+Shift+E`): quoted follow-ups and parameter corrections automatically nest under the exact paragraph or list item they reference. Mark tangent turns as **Off-Track** in one click or drag any Q&A card from the right stream onto a target paragraph on the left.
+### 2. Docked Curation Studio
 
-![Two-Column Curation Studio](./docs/screenshots/curation-studio.png)
+Open the workbench from the small bottom-right icon (`Alt+Shift+E`). On wide screens the original conversation stays scrollable and selectable on the left. The dock shows a list of turns, not a second copy of the answers. Click a question to locate its loaded answer, or open one turn to edit paragraphs or attach follow-ups. The dock moves to the bottom in narrow windows.
 
 ### 3. Selective Clips Export ("Selected Clips Only")
 Skip exporting an entire marathon chat when you only need a few answers—switch to **Selected Clips Only** to review your highlighted snippets and blocks with YAML Frontmatter and live Markdown rendering, then copy or download `.md`.
@@ -33,7 +42,7 @@ Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or 
 ## Key Features
 
 1. **High-Fidelity Parsing & Full Virtualized Long-Chat Extraction (ChatGPT & Gemini)**
-   - Automatically traverses virtualized scrolling and pagination in long ChatGPT threads to capture **100% of turns from start to finish**.
+   - Open the conversation using the site's own sidebar and choose **Curate and export** to scan ChatGPT's virtualized turns or load older Gemini messages. The export covers only what the site can load in the current conversation.
    - Cleanly preserves headings, fenced code blocks (stripping UI noise such as `Copy code` buttons), Markdown tables, and KaTeX / `data-math` equations (`$...$` / `$$...$$`), while filtering out citation badges and collapsed chain-of-thought panels.
 2. **Selective Clipping & Export (Text Selection & Hover `+` Handle)**
    - **Select-to-Clip**: Highlight any text in an AI response and click **"Add to Export"** right next to **"Follow up on this"**, preserving bold text, inline code, math formulas, and code blocks.
@@ -42,15 +51,17 @@ Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or 
 3. **Dual Paragraph-Level Follow-Up Anchoring**
    - **Proactive Selection Anchoring**: Highlight any AI text and click **"💬 Follow up on this"** to auto-fill the quote into the chat composer while recording an exact paragraph fingerprint locally.
    - **Retroactive History Matching**: Automatically detects native quote chips or `>` blockquotes in existing conversations and anchors follow-ups directly underneath the corresponding paragraph or list item (`1. / 2. / 3.`).
-4. **Two-Column Visual Curation Studio (Shadow DOM Isolated)**
+4. **Docked Curation Studio (keeps the original chat visible)**
    - One-click toggle to exclude **"🚫 Off-Track / Wrong"** turns from export.
-   - **Drag-and-drop** or **click-to-mount** any later Q&A turn back under a target paragraph or bullet point.
+   - Choose a target turn and paragraph to attach a follow-up.
    - Choose how a mounted turn integrates: **Nested Follow-Up**, **Correction Callout**, or **In-Place Replacement** (with one-click restore to the original text at any time).
 5. **On-Demand "✨ AI Prune & Restructure"**
    - **Direct API / Local LLM**: Connect via the Background Service Worker to OpenAI / DeepSeek / OpenRouter / local Ollama or Google Gemini API to remove tangents and synthesize a clean structured document.
    - **Keyless Web Prompt Pack**: No API key required—copy or auto-fill a curated restructuring prompt straight into your current ChatGPT/Gemini tab.
 6. **Obsidian / GitHub / Notion Friendly Markdown Export**
    - Live-switch between `> [!NOTE]` Callouts, `<details>` collapsible blocks, and standard `>` blockquotes (with automatic indentation alignment inside numbered lists so list numbering never breaks), plus one-click copy or `.md` download.
+
+The popup and in-page launch buttons follow the browser UI language (English, simplified Chinese or traditional Chinese). Studio controls and export templates are not yet fully translated.
 
 ## Local Development & Loading
 

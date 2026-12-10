@@ -1,7 +1,7 @@
 {
   "name": "threadweave",
-  "description": "ThreadWeave (语织) — Weave multi-turn ChatGPT & Gemini chats into structured Markdown notes: anchor follow-ups to target paragraphs, prune off-track turns, selectively clip, and restructure with AI.",
-  "version": "0.1.0",
+  "description": "Navigate ChatGPT and Gemini chats with an outline. Clip passages, organize follow-ups, and export structured Markdown notes.",
+  "version": "0.3.0",
   "license": "MIT",
   "private": true,
   "type": "module",

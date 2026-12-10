@@ -1,0 +1,30 @@
+# Chrome Web Store listing — ThreadWeave (draft)
+
+Last updated: 2026-12-10
+
+## Listing
+
+- Name: ThreadWeave — Curate & Export AI Chats to Markdown
+- Short description: Navigate ChatGPT and Gemini chats with an outline. Clip passages, organize follow-ups, and export structured Markdown notes.
+- Category: Productivity. Default locale: English.
+- Single purpose: Turn selected AI conversations into structured Markdown notes.
+- Description: Open a conversation in ChatGPT or Gemini. Use the outline to jump to a question, answer heading, or either end of the conversation. Clip useful passages, attach follow-ups to the paragraphs they refer to, and copy or download the resulting note. To restructure it with AI, choose your own provider or local model.
+
+## Permissions and privacy
+
+| Access | Use |
+| --- | --- |
+| `storage` | Keep editing state, clips, preferences and optional model credentials on this device. |
+| `activeTab` | Route toolbar actions to the tab the user selected. |
+| `clipboardWrite` | Copy the note or restructuring prompt when requested. |
+| `https://chatgpt.com/*`, `https://chat.openai.com/*`, `https://gemini.google.com/*` | Show the page tools and extract the open conversation. |
+| `https://*/*` | Connect to the user's chosen HTTPS model endpoint for optional AI restructuring. |
+| `http://localhost/*`, `http://127.0.0.1/*` | Connect to a local model chosen by the user. |
+
+Clips and curated documents are saved locally. Running AI restructuring separately sends the prompt and selected conversation material to the configured endpoint, with the configured credential where required.
+
+## Assets and release notes
+
+- Icon: `public/icon/128.png`. Refresh the in-page screenshots to show the docked studio. Prepare store-size screenshots before submission.
+- v0.3.0 (2026-12-10): loaded-only outline navigation on both sites, older-turn loading on Gemini, localized popup and in-page controls (en/zh_CN/zh_TW), a compact studio next to the original chat, and faster repeat reads.
+- Support: https://github.com/gxcuit/ThreadWeave/issues. Publisher details, privacy policy URL, distribution settings and disclosures still need owner review before submission.

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useReducer, useState } from 'react';
+import React, { useEffect, useId, useMemo, useReducer, useState } from 'react';
 import {
   BookmarkCheck,
   Check,
@@ -9,7 +9,7 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import type { PlatformAdapter } from '@/utils/adapters/chatgpt';
+import type { PlatformAdapter } from '@/utils/adapters/types';
 import { renderClipsMarkdown } from '@/utils/core/clip-exporter';
 import { curationReducer } from '@/utils/core/curation-reducer';
 import {
@@ -27,6 +27,7 @@ import {
   clearCuratedDocument,
   saveCuratedDocument,
 } from '@/utils/storage/session-store';
+import { t } from '@/utils/i18n';
 import { AIRestructurePanel } from './AIRestructurePanel';
 import { ClipsExportView } from './ClipsExportView';
 import { DocumentCanvas } from './DocumentCanvas';
@@ -37,6 +38,7 @@ interface Props {
   rawTurns: ConversationTurn[];
   pendingAnchors: PendingQuoteAnchor[];
   initialScope?: ExportScope;
+  limited?: boolean;
   clips?: ExportClip[];
   adapter: PlatformAdapter;
   onClose: () => void;
@@ -49,6 +51,7 @@ export const CurationStudio: React.FC<Props> = ({
   rawTurns,
   pendingAnchors,
   initialScope = 'all',
+  limited = false,
   clips = [],
   adapter,
   onClose,
@@ -60,6 +63,31 @@ export const CurationStudio: React.FC<Props> = ({
   const [pendingMountTurnId, setPendingMountTurnId] = useState<string | null>(
     null
   );
+  const editorSelectId = useId();
+  const [editorTurnId, setEditorTurnId] = useState<string | null>(null);
+  const editorTurns = doc.turns.filter(turn => turn.disposition === 'main' && turn.id !== pendingMountTurnId);
+  const editorTurn = editorTurns.find(turn => turn.id === editorTurnId);
+  function closeEditor() {
+    setEditorTurnId(null);
+    setPendingMountTurnId(null);
+  }
+
+  // Virtualized pages may only have a slice of the conversation mounted. Never
+  // use the full-document index to scroll a potentially unrelated DOM element.
+  function revealOriginal(turnId: string): boolean {
+    const raw = rawTurns.find(turn => turn.id === turnId);
+    if (!raw) return false;
+    const matches = adapter.extractTurns(document).filter(turn =>
+      turn.cleanUserPrompt === raw.cleanUserPrompt &&
+      turn.assistantBlocks.length === raw.assistantBlocks.length &&
+      turn.assistantBlocks.every((block, index) => block.fingerprint === raw.assistantBlocks[index].fingerprint)
+    );
+    if (matches.length !== 1) return false;
+    const target = adapter.getAssistantElementsByTurn(document)[matches[0].index]?.[0];
+    if (!target?.scrollIntoView) return false;
+    target.scrollIntoView({ block: 'center', behavior: 'instant' });
+    return true;
+  }
   const [copiedFeedback, setCopiedFeedback] = useState(false);
 
   // 当从 Popup 再次指定打开范围时同步切换
@@ -69,15 +97,28 @@ export const CurationStudio: React.FC<Props> = ({
 
   // 自动持久化当前会话编排状态
   useEffect(() => {
-    saveCuratedDocument(doc);
-  }, [doc]);
+    if (!limited) void saveCuratedDocument(doc);
+  }, [doc, limited]);
+
+  // Reserve a reading column without reparenting or cloning the site's chat.
+  // Remove only our own stylesheet on close, navigation and StrictMode cleanup.
+  useEffect(() => {
+    const style = document.createElement('style');
+    style.dataset.threadweaveDock = '';
+    style.textContent = `@media (min-width: 1024px) {
+      html { --threadweave-dock-space: clamp(340px, 29vw, 400px); }
+      html > body { max-width: calc(100% - var(--threadweave-dock-space) - 16px) !important; margin-right: auto !important; margin-left: 0 !important; }
+    }`;
+    document.head.append(style);
+    return () => style.remove();
+  }, []);
 
   // 支持按 Esc 关闭工作台（输入焦点在文本框时除外）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        const activeTag = document.activeElement?.tagName.toLowerCase();
-        if (activeTag === 'input' || activeTag === 'textarea') return;
+        const origin = e.composedPath()[0];
+        if (origin instanceof HTMLElement && (origin.isContentEditable || origin.closest('input, textarea, select'))) return;
         onClose();
       }
     };
@@ -85,10 +126,8 @@ export const CurationStudio: React.FC<Props> = ({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [onClose]);
 
-  const curatedMarkdown = useMemo(() => renderCuratedMarkdown(doc), [doc]);
-
   const clipsMarkdown = useMemo(
-    () =>
+    () => activeMode === 'clips' ?
       renderClipsMarkdown(
         {
           title: doc.title,
@@ -97,17 +136,17 @@ export const CurationStudio: React.FC<Props> = ({
         },
         clips,
         doc.exportOptions
-      ),
-    [doc.title, doc.platform, doc.sourceUrl, doc.exportOptions, clips]
+      ) : '',
+    [activeMode, doc.title, doc.platform, doc.sourceUrl, doc.exportOptions, clips]
   );
 
   // 根据当前所在模式决定复制/下载导出的目标内容
-  const effectiveExportMarkdown =
+  const getExportMarkdown = () =>
     activeMode === 'clips'
       ? clipsMarkdown
       : activeMode === 'ai' && doc.aiDraftMarkdown?.trim()
       ? doc.aiDraftMarkdown
-      : curatedMarkdown;
+      : renderCuratedMarkdown(doc);
 
   const stats = useMemo(() => {
     const main = doc.turns.filter((t) => t.disposition === 'main').length;
@@ -119,7 +158,7 @@ export const CurationStudio: React.FC<Props> = ({
   }, [doc.turns]);
 
   const handleCopyMarkdown = async () => {
-    await navigator.clipboard.writeText(effectiveExportMarkdown);
+    await navigator.clipboard.writeText(getExportMarkdown());
     setCopiedFeedback(true);
     window.setTimeout(() => setCopiedFeedback(false), 2000);
   };
@@ -132,7 +171,7 @@ export const CurationStudio: React.FC<Props> = ({
         ? '-ai-curated'
         : '';
     const filename = sanitizeFilename(`${doc.title}${suffix}`);
-    const blob = new Blob([effectiveExportMarkdown], {
+    const blob = new Blob([getExportMarkdown()], {
       type: 'text/markdown;charset=utf-8',
     });
     const url = URL.createObjectURL(blob);
@@ -144,8 +183,8 @@ export const CurationStudio: React.FC<Props> = ({
   };
 
   const handleReset = async () => {
-    await clearCuratedDocument(doc.conversationKey);
-    setPendingMountTurnId(null);
+    if (!limited) await clearCuratedDocument(doc.conversationKey);
+    closeEditor();
     dispatch({
       type: 'RESET_CURATION',
       rawTurns,
@@ -154,19 +193,10 @@ export const CurationStudio: React.FC<Props> = ({
   };
 
   return (
-    <div
-      style={{
-        position: 'fixed',
-        inset: 0,
-        zIndex: 2147483646,
-      }}
-      className="cc-root flex items-center justify-center bg-slate-950/60 p-3 sm:p-5 backdrop-blur-xs"
-    >
-      <div className="flex h-full max-h-[94vh] w-full max-w-[1440px] flex-col overflow-hidden rounded-2xl border border-slate-200 bg-slate-100 shadow-2xl">
-        {/* 顶栏 */}
-        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-5 py-3">
+    <section aria-label="会话编排工作台" className="cc-root cc-studio-dock flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-slate-100 shadow-xl">
+        <header className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-slate-200 bg-white p-2">
           {/* 左侧：标题与统计 */}
-          <div className="flex min-w-0 flex-1 items-center gap-3">
+          <div className="flex w-full min-w-0 items-center gap-1.5">
             <img
               src={
                 typeof chrome !== 'undefined' && chrome.runtime?.getURL
@@ -175,11 +205,12 @@ export const CurationStudio: React.FC<Props> = ({
               }
               alt="语织 · ThreadWeave"
               title="语织 · ThreadWeave"
-              className="h-8 w-8 shrink-0 rounded-lg shadow-xs"
+              className="h-6 w-6 shrink-0 rounded-lg shadow-xs"
             />
-            <div className="min-w-0 flex-1 max-w-md">
+            <div className="min-w-0 flex-1">
               <input
                 type="text"
+                aria-label="导出文档标题"
                 value={doc.title}
                 onChange={(e) =>
                   dispatch({ type: 'SET_TITLE', title: e.target.value })
@@ -203,10 +234,18 @@ export const CurationStudio: React.FC<Props> = ({
                 </span>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+              title="关闭 (Esc)"
+            >
+              <X className="h-4 w-4" />
+            </button>
           </div>
 
           {/* 中部：全部会话编排 vs 仅导出已选摘录 vs ✨ AI 纠偏与重构 */}
-          <div className="flex items-center rounded-xl bg-slate-100 p-1">
+          <div className="flex flex-wrap items-center rounded-lg bg-slate-100 p-0.5">
             <button
               type="button"
               onClick={() => setActiveMode('manual')}
@@ -299,41 +338,38 @@ export const CurationStudio: React.FC<Props> = ({
               <span>下载 .md</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
-              title="关闭 (Esc)"
-            >
-              <X className="h-4 w-4" />
-            </button>
           </div>
         </header>
 
+        {limited && <p role="status" className="shrink-0 bg-amber-50 px-2 py-1 text-xs text-amber-900">{t('turnScanLimited')}</p>}
+
         {/* 主体视图 */}
         {activeMode === 'manual' ? (
-          <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
-            <main className="overflow-y-auto lg:col-span-7 xl:col-span-8 cc-scrollbar">
-              <DocumentCanvas
-                doc={doc}
-                dispatch={dispatch}
-                pendingMountTurnId={pendingMountTurnId}
-                onCancelPendingMount={() => setPendingMountTurnId(null)}
-                onCompletePendingMount={() => setPendingMountTurnId(null)}
-              />
-            </main>
-            <div className="min-h-0 lg:col-span-5 xl:col-span-4">
-              <TurnStreamSidebar
-                doc={doc}
-                markdownPreview={curatedMarkdown}
-                dispatch={dispatch}
-                pendingMountTurnId={pendingMountTurnId}
-                onSelectTurnForMount={(tId) =>
-                  setPendingMountTurnId((prev) => (prev === tId ? null : tId))
-                }
-              />
+          editorTurn ? (
+            <div className="min-h-0 flex-1 overflow-auto overscroll-contain cc-scrollbar">
+              <div className="sticky top-0 z-30 flex items-center gap-2 border-b bg-white p-2 text-xs">
+                <button type="button" onClick={closeEditor} className="shrink-0 rounded border px-2 py-1">返回轮次</button>
+                <label className="shrink-0" htmlFor={editorSelectId}>{pendingMountTurnId ? '目标轮次' : '编辑轮次'}</label>
+                <select id={editorSelectId} className="min-w-0 flex-1 rounded border p-1"
+                  value={editorTurn.id} onChange={e => setEditorTurnId(e.target.value)}>
+                  {editorTurns.map(turn => <option key={turn.id} value={turn.id}>#{turn.index + 1} {turn.cleanUserPrompt.slice(0, 60)}</option>)}
+                </select>
+              </div>
+              <DocumentCanvas key={editorTurn.id} turnId={editorTurn.id}
+                doc={doc} dispatch={dispatch} pendingMountTurnId={pendingMountTurnId}
+                onCancelPendingMount={closeEditor} onCompletePendingMount={closeEditor} />
             </div>
-          </div>
+          ) : (
+            <div className="min-h-0 flex-1">
+              <TurnStreamSidebar doc={doc} dispatch={dispatch}
+                onRevealOriginal={revealOriginal}
+                onEditTurn={id => { setPendingMountTurnId(null); setEditorTurnId(id); }}
+                onSelectTurnForMount={id => {
+                  const target = doc.turns.find(turn => turn.id !== id && turn.disposition === 'main');
+                  if (target) { setPendingMountTurnId(id); setEditorTurnId(target.id); }
+                }} />
+            </div>
+          )
         ) : activeMode === 'clips' ? (
           <ClipsExportView
             doc={doc}
@@ -351,7 +387,6 @@ export const CurationStudio: React.FC<Props> = ({
             />
           </div>
         )}
-      </div>
-    </div>
+    </section>
   );
 };

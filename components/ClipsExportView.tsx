@@ -65,9 +65,9 @@ export const ClipsExportView: React.FC<Props> = ({
   };
 
   return (
-    <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-12">
+    <div className="min-h-0 flex-1 overflow-auto overscroll-contain cc-scrollbar">
       {/* 左栏：已选摘录管理 + 快速从对话段落点选补充 */}
-      <main className="overflow-y-auto p-5 lg:col-span-7 xl:col-span-7 cc-scrollbar space-y-5">
+      <main className="p-2 space-y-2">
         <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -111,7 +111,7 @@ export const ClipsExportView: React.FC<Props> = ({
                       {clip.kind === 'selection' ? '划词选区' : '整段添加'}
                     </span>
                     {clip.userPrompt && (
-                      <span className="truncate max-w-[260px] text-[11px] text-slate-400">
+                      <span className="min-w-0 truncate max-w-[10rem] text-[11px] text-slate-400">
                         {clip.userPrompt}
                       </span>
                     )}
@@ -138,7 +138,7 @@ export const ClipsExportView: React.FC<Props> = ({
               当前还没有添加任何摘录片段
             </p>
             <p className="text-xs text-slate-500">
-              关闭工作台回到对话页，划词点击「加入导出」或悬停段落左侧点击「+」，或在下方直接点选段落加入。
+              直接在原始对话中划词点击「加入导出」或悬停段落左侧点击「+」，或在下方直接点选段落加入。
             </p>
           </div>
         )}
@@ -205,7 +205,7 @@ export const ClipsExportView: React.FC<Props> = ({
       </main>
 
       {/* 右栏：摘录导出预览与格式控制 */}
-      <aside className="flex min-h-0 flex-col border-l border-slate-200 bg-slate-50/90 lg:col-span-5 xl:col-span-5">
+      <aside className="flex flex-col border-t border-slate-200 bg-slate-50/90">
         <div className="flex flex-wrap gap-x-4 gap-y-1.5 border-b border-slate-200 bg-white p-3.5 text-xs text-slate-700">
           <label className="inline-flex cursor-pointer items-center gap-1.5">
             <input

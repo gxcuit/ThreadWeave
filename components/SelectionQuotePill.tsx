@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { BookmarkPlus, Check, MessageSquareQuote } from 'lucide-react';
 import { buildSelectionClip } from '@/utils/adapters/block-clipper';
-import type { PlatformAdapter } from '@/utils/adapters/chatgpt';
+import type { PlatformAdapter } from '@/utils/adapters/types';
 import type { ExportClip } from '@/utils/core/models';
 import {
   addClip,
@@ -19,19 +19,13 @@ interface SelectionState {
 
 interface Props {
   adapter: PlatformAdapter;
-  studioOpen: boolean;
 }
 
-export const SelectionQuotePill: React.FC<Props> = ({ adapter, studioOpen }) => {
+export const SelectionQuotePill: React.FC<Props> = ({ adapter }) => {
   const [selState, setSelState] = useState<SelectionState | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (studioOpen) {
-      setSelState(null);
-      return;
-    }
-
     const evaluateSelection = () => {
       const selection = window.getSelection();
       if (!selection || selection.isCollapsed || selection.rangeCount === 0) {
@@ -102,7 +96,7 @@ export const SelectionQuotePill: React.FC<Props> = ({ adapter, studioOpen }) => 
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
     };
-  }, [adapter, studioOpen]);
+  }, [adapter]);
 
   const showToast = (msg: string) => {
     setToastMsg(msg);

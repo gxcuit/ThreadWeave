@@ -1,14 +1,11 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
 import '@/assets/tailwind.css';
+import { siteMatches } from '@/utils/adapters/sites';
 import { ExtensionHostApp } from '@/components/ExtensionHostApp';
 
 export default defineContentScript({
-  matches: [
-    'https://chatgpt.com/*',
-    'https://chat.openai.com/*',
-    'https://gemini.google.com/*',
-  ],
+  matches: siteMatches,
   cssInjectionMode: 'ui',
 
   async main(ctx) {

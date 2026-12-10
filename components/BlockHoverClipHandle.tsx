@@ -4,13 +4,12 @@ import {
   resolveHoveredBlock,
   type HoveredBlockCandidate,
 } from '@/utils/adapters/block-clipper';
-import type { PlatformAdapter } from '@/utils/adapters/chatgpt';
+import type { PlatformAdapter } from '@/utils/adapters/types';
 import type { ExportClip } from '@/utils/core/models';
 import { addClip, removeClip } from '@/utils/storage/session-store';
 
 interface Props {
   adapter: PlatformAdapter;
-  studioOpen: boolean;
   enabled: boolean;
   clips: ExportClip[];
 }
@@ -23,7 +22,6 @@ interface AnchorPosition {
 
 export const BlockHoverClipHandle: React.FC<Props> = ({
   adapter,
-  studioOpen,
   enabled,
   clips,
 }) => {
@@ -39,7 +37,7 @@ export const BlockHoverClipHandle: React.FC<Props> = ({
   };
 
   useEffect(() => {
-    if (!enabled || studioOpen) {
+    if (!enabled) {
       setAnchor(null);
       return;
     }
@@ -114,9 +112,9 @@ export const BlockHoverClipHandle: React.FC<Props> = ({
       window.removeEventListener('scroll', handleScrollOrResize, true);
       window.removeEventListener('resize', handleScrollOrResize);
     };
-  }, [adapter, enabled, studioOpen, hoveringHandle]);
+  }, [adapter, enabled, hoveringHandle]);
 
-  if (!enabled || studioOpen || !anchor) return null;
+  if (!enabled || !anchor) return null;
 
   const { candidate } = anchor;
   const existingClip = clips.find(

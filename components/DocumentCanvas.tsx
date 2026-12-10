@@ -25,6 +25,7 @@ import type {
 import { MarkdownPreview } from './MarkdownPreview';
 
 interface Props {
+  turnId: string;
   doc: CuratedDocument;
   dispatch: React.Dispatch<CurationAction>;
   pendingMountTurnId: string | null;
@@ -65,13 +66,13 @@ const ORIGIN_BADGES: Record<
 };
 
 export const DocumentCanvas: React.FC<Props> = ({
+  turnId,
   doc,
   dispatch,
   pendingMountTurnId,
   onCancelPendingMount,
   onCompletePendingMount,
 }) => {
-  const [dragOverBlockId, setDragOverBlockId] = useState<string | null>(null);
   const [editingBlockId, setEditingBlockId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState('');
   const [renderMarkdown, setRenderMarkdown] = useState(true);
@@ -109,26 +110,6 @@ export const DocumentCanvas: React.FC<Props> = ({
     setEditingBlockId(null);
   };
 
-  const handleDropOnBlock = (
-    e: React.DragEvent,
-    targetTurnId: string,
-    targetBlockId: string
-  ) => {
-    e.preventDefault();
-    setDragOverBlockId(null);
-    const sourceTurnId = e.dataTransfer.getData('text/cc-turn-id');
-    if (!sourceTurnId || sourceTurnId === targetTurnId) return;
-
-    dispatch({
-      type: 'MOUNT_TURN_TO_BLOCK',
-      sourceTurnId,
-      targetTurnId,
-      targetBlockId,
-      mode: 'followup',
-      matchOrigin: 'manual',
-    });
-  };
-
   if (mainTurns.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center p-10 text-center text-slate-500">
@@ -143,7 +124,7 @@ export const DocumentCanvas: React.FC<Props> = ({
   }
 
   return (
-    <div className="space-y-6 p-6">
+    <div className="space-y-2 p-2">
       {/* 顶部画布视图模式切换 */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white/90 px-4 py-2 text-xs">
         <span className="text-slate-500">
@@ -182,7 +163,7 @@ export const DocumentCanvas: React.FC<Props> = ({
       </div>
 
       {pendingSourceTurn && (
-        <div className="sticky top-0 z-20 flex items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50/95 px-4 py-3 shadow-sm backdrop-blur">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-indigo-300 bg-indigo-50/95 px-4 py-3 shadow-sm backdrop-blur">
           <div className="text-xs text-indigo-900">
             <span className="font-semibold">
               正在为「轮次 #{pendingSourceTurn.index + 1}」选择目标段落：
@@ -203,6 +184,7 @@ export const DocumentCanvas: React.FC<Props> = ({
       )}
 
       {mainTurns.map((turn, mainIdx) => {
+        if (turn.id !== turnId) return null;
         const deletedCount = turn.assistantBlocks.filter(
           (b) => b.deleted
         ).length;
@@ -243,10 +225,9 @@ export const DocumentCanvas: React.FC<Props> = ({
           </header>
 
           {/* 回答语义块列表 */}
-          <div className="divide-y divide-slate-100 px-5 py-2">
+          <div className="divide-y divide-slate-100 px-2 py-2">
             {turn.assistantBlocks.map((block, bIdx) => {
               const isDeleted = Boolean(block.deleted);
-              const isDragTarget = !isDeleted && dragOverBlockId === block.id;
               const isEditing = !isDeleted && editingBlockId === block.id;
               const isEdited = block.editedMarkdown !== undefined;
               const attachedMounts = mountsByBlock.get(block.id) ?? [];
@@ -259,30 +240,7 @@ export const DocumentCanvas: React.FC<Props> = ({
               return (
                 <div
                   key={block.id}
-                  onDragOver={(e) => {
-                    if (isDeleted) return;
-                    e.preventDefault();
-                    e.dataTransfer.dropEffect = 'move';
-                    if (dragOverBlockId !== block.id) {
-                      setDragOverBlockId(block.id);
-                    }
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverBlockId === block.id) {
-                      setDragOverBlockId(null);
-                    }
-                  }}
-                  onDrop={(e) => {
-                    if (isDeleted) return;
-                    handleDropOnBlock(e, turn.id, block.id);
-                  }}
-                  className={`group py-3.5 transition ${
-                    isDragTarget
-                      ? 'rounded-xl bg-indigo-50/80 px-3 ring-2 ring-dashed ring-indigo-500'
-                      : isDeleted
-                      ? 'opacity-65'
-                      : ''
-                  }`}
+                  className={isDeleted ? 'py-2 opacity-65' : 'py-2'}
                 >
                   {/* 段落元信息与快捷操作条 */}
                   <div className="mb-1.5 flex flex-wrap items-center justify-between gap-2">
@@ -304,14 +262,9 @@ export const DocumentCanvas: React.FC<Props> = ({
                             : '已手动修订'}
                         </span>
                       )}
-                      {isDragTarget && (
-                        <span className="text-xs font-medium text-indigo-600">
-                          松开鼠标：将追问挂载到此段下方
-                        </span>
-                      )}
                     </div>
 
-                    <div className="flex items-center gap-1.5 opacity-80 transition group-hover:opacity-100">
+                    <div className="flex flex-wrap items-center gap-1 opacity-80 transition group-hover:opacity-100">
                       {canAcceptPending && pendingSourceTurn && (
                         <>
                           <button
