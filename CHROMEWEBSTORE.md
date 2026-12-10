@@ -25,6 +25,6 @@ Clips and curated documents are saved locally. Running AI restructuring separate
 
 ## Assets and release notes
 
-- Icon: `public/icon/128.png`. Refresh the in-page screenshots to show the docked studio. Prepare store-size screenshots before submission.
+- Icon: `public/icon/128.png`. README screenshots of the outline and docked studio are in `docs/screenshots/`. Prepare store-size versions before submission.
 - v0.3.0 (2026-12-10): loaded-only outline navigation on both sites, older-turn loading on Gemini, localized popup and in-page controls (en/zh_CN/zh_TW), a compact studio next to the original chat, and faster repeat reads.
 - Support: https://github.com/gxcuit/ThreadWeave/issues. Publisher details, privacy policy URL, distribution settings and disclosures still need owner review before submission.

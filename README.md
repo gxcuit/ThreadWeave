@@ -1,92 +1,94 @@
-# <img src="./public/icon/128.png" width="32" height="32" align="absmiddle" alt="ThreadWeave" /> 语织 · ThreadWeave — AI 多轮对话编排与结构化导出扩展
+# <img src="./public/icon/128.png" width="32" height="32" align="absmiddle" alt="ThreadWeave" /> ThreadWeave (语织) — Curate & Export Multi-Turn AI Chats as Structured Markdown
 
-[中文](./README.md) | [English](./README.en.md)
+English | [简体中文](./README.zh-CN.md)
 
-> 将凌乱的 AI 多轮对话，编织为结构化 Markdown 笔记。
+> Weave messy multi-turn AI conversations into clean, structured Markdown notes.
 
-针对 **ChatGPT** 与 **Google Gemini** 多轮长对话设计的浏览器扩展（基于 **WXT + React + TypeScript + Manifest V3**）：解决线性导出时**局部追问与原文割裂**、**中途跑偏对话混杂**以及**修正内容散落文末**的痛点。
+A browser extension built for **ChatGPT** and **Google Gemini** long conversations (powered by **WXT + React + TypeScript + Manifest V3**). It solves the biggest pain points of exporting linear AI chats: **follow-up questions detached from the paragraphs they refer to**, **off-track or hallucinated turns cluttering the thread**, and **corrections buried at the bottom of the conversation**.
 
-## v0.3.0 更新
+## What's new in v0.3.0
 
-- 新增会话大纲，可跳到当前已加载的提问、回答标题，以及会话顶部或底部，不会为了生成大纲而扫描整段对话。
-- 编排工作台与原文并排显示（窄屏时贴底），按需展开或编辑单轮段落。
-- 改进 ChatGPT 虚拟轮次读取与 Gemini 旧消息加载；弹窗和页内入口支持英文、简体中文和繁体中文。
+- The conversation outline jumps to loaded questions, answer headings, or either end of the chat without scanning the full thread.
+- The curation studio docks beside the original chat (or below it on narrow screens) and shows individual turn details on demand.
+- Improved long-chat reading on ChatGPT and older-message loading on Gemini. The popup and in-page controls support English, Simplified Chinese, and Traditional Chinese.
 
-[查看 v0.3.0 发布与下载](https://github.com/gxcuit/ThreadWeave/releases/tag/v0.3.0)
+[View the v0.3.0 release and download](https://github.com/gxcuit/ThreadWeave/releases/tag/v0.3.0)
 
-## 界面与核心工作流预览
+## Visual Walkthrough
 
-**快速定位**：点击页面右下角的「大纲」，可跳到当前已加载的提问或回答标题，也可直接跳到会话「顶部」或「底部」。大纲随页面滚动和内容加载更新，不主动扫描整段会话；需要完整编排时再点击「整理并导出」。
+The screenshots below use the built-in Playground's sample conversation. Some Studio controls are not yet translated.
 
-### 1. 页内划词追问与段落级摘录
-在对话页面选中任意 AI 回答文字，即刻弹出**「针对此段追问 | 加入导出」**胶囊工具栏；鼠标移至任意段落、列表项或代码块左侧可点击 `+` 按段收录，右下角实时汇总已选摘录数量。
+### Jump with the conversation outline
 
-![页内划词追问与段落摘录](./docs/screenshots/in-page-clipping.png)
+Open **Outline** at the bottom right to jump to a loaded prompt or answer heading, or choose **Top** or **Bottom**. The outline updates as the site loads messages without scanning the entire conversation. Use **Curate and export** when you want to work with the full thread.
 
-### 2. 贴边编排工作台（原文和轮次并排）
+![Conversation outline with Top and Bottom controls](./docs/screenshots/conversation-outline.png)
 
-点击右下角的工作台图标（快捷键 `Alt+Shift+E`）。宽屏上，ChatGPT / Gemini 原文留在左侧，可继续滚动和划词；右侧只显示轮次列表。点击问题定位当前已加载的原文，点击「编辑段落」或「挂载到段落」才显示对应轮次的段落。窄窗口下工作台贴底，原文仍可查看。
+### 1. In-Page Quote Follow-Up & Block-Level Clipping
+Highlight any text in an AI response to reveal the floating **"Follow up on this | Add to Export"** pill, or hover to the left of any paragraph, list item, or code block to click `+` and collect key blocks on the fly.
 
-### 3. 选择性摘录导出（仅导出已选）
-无需导出整篇长对话，切换到**「仅导出已选」**即可查看页面内划词或按段勾选的精华片段，实时预览渲染效果与 YAML Frontmatter，一键复制或下载 `.md`。
+![In-Page Selection & Block Clipping](./docs/screenshots/in-page-clipping.png)
 
-![选择性摘录导出](./docs/screenshots/selective-clips.png)
+### 2. Docked Curation Studio
 
-### 4. 按需触发的「✨ AI 纠偏与重构」
-支持直连自有 API / 本地 Ollama 模型自动过滤跑偏废话并融合勘误，也支持**免 Key 模式**一键生成或填入重构 Prompt 包，借力当前网页端 ChatGPT / Gemini 完成结构化文章提炼。
+Open the workbench from the small bottom-right icon (`Alt+Shift+E`). On wide screens the original conversation stays scrollable and selectable on the left. The dock shows a list of turns, not a second copy of the answers. Click a question to locate its loaded answer, or open one turn to edit paragraphs or attach follow-ups. The dock moves to the bottom in narrow windows.
 
-![AI 纠偏与重构](./docs/screenshots/ai-restructure.png)
+![Docked curation studio beside the original conversation](./docs/screenshots/curation-studio.png)
+
+### 3. Selective Clips Export ("Selected Clips Only")
+Skip exporting an entire marathon chat when you only need a few answers—switch to **Selected Clips Only** to review your highlighted snippets and blocks with YAML Frontmatter and live Markdown rendering, then copy or download `.md`.
+
+![Selective Clips Export](./docs/screenshots/selective-clips.png)
+
+### 4. On-Demand "✨ AI Prune & Restructure"
+Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or local **Ollama** model to prune tangents and merge corrections into a cohesive article—or use the **Keyless Web Prompt Pack** to copy/inject a structured restructuring prompt right into your active ChatGPT/Gemini tab.
+
+![AI Prune & Restructure](./docs/screenshots/ai-restructure.png)
 
 ---
 
-## 核心特性
+## Key Features
 
-1. **双平台高保真解析与超长对话全量采集（ChatGPT & Gemini）**
-   - 从站点自带的侧栏打开所需会话，再点击「整理并导出」。ChatGPT 扫描虚拟滚动的问答轮次，Gemini 向上加载旧消息后解析；导出范围取决于当前页面实际加载的内容。
-   - 完整保留标题、代码块（自动剥离 `Copy code` 等顶栏按钮噪音）、表格与 KaTeX / `data-math` 数学公式（`$...$` / `$$...$$`），自动过滤引用角标与思考链折叠区。
-2. **选择性摘录导出（划词选区 & 段落左侧 `+` 添加）**
-   - **划词加入导出**：选中任意 AI 回答文字，除「针对此段追问」外，可直接点击并排的「加入导出」，保留粗体、行内代码、数学公式与代码块格式；
-   - **段落左侧悬停添加**：鼠标移到任意段落、分点列表项、代码块或公式块左侧，自动浮现 `+ 添加此段` 按钮（可在 Popup 中开关，已添加后显示 `✓`，再次点击可取消）；
-   - **「整理并导出」工作台整合**：点击「整理并导出」后，可在工作台内自由切换「全部会话编排」与「仅导出已选 (N)」，一键复制或下载 `.md`。
-3. **双重段落级追问锚定**
-   - **事前划词锚定**：选中任意 AI 回答文字弹出「💬 针对此段追问」，自动填入底部输入框并在本地记录精确段落指纹；
-   - **事后历史匹配**：自动识别提问中的原生引用芯片或 `>` 引用文本，打开工作台时自动将追问挂载回前文对应段落或分点列表项（`1. / 2. / 3.`）下方。
-4. **贴边编排工作台（不遮罩原始页面）**
-   - 一键勾选剔除「🚫 跑偏 / 错误」轮次；
-   - 点击「挂载到段落」，选择目标轮次和段落，将后续问答归位；
-   - 支持「作为追问嵌套」、「作为修正说明块」或「直接替换原段落正文」（随时可一键恢复原文）。
-5. **按需手动触发的「✨ AI 纠偏与重构」**
-   - **API / 本地模型直连**：通过 Background Service Worker 连接 OpenAI / DeepSeek / OpenRouter / 本地 Ollama 或 Gemini API，一键去跑偏并重组结构化文稿；
-   - **免 Key 网页端借力**：无需配置任何密钥，一键复制或填入组装好的重构 Prompt 包交由当前网页端 AI 完成总结重构。
-6. **Obsidian / GitHub / Notion 友好导出**
-   - 支持实时切换 `> [!NOTE]` Callout、`<details>` 折叠块、`>` 标准引用块三种嵌套风格（列表内挂载自动对齐缩进不断号），一键复制或下载 `.md` 文件。
+1. **High-Fidelity Parsing & Full Virtualized Long-Chat Extraction (ChatGPT & Gemini)**
+   - Open the conversation using the site's own sidebar and choose **Curate and export** to scan ChatGPT's virtualized turns or load older Gemini messages. The export covers only what the site can load in the current conversation.
+   - Cleanly preserves headings, fenced code blocks (stripping UI noise such as `Copy code` buttons), Markdown tables, and KaTeX / `data-math` equations (`$...$` / `$$...$$`), while filtering out citation badges and collapsed chain-of-thought panels.
+2. **Selective Clipping & Export (Text Selection & Hover `+` Handle)**
+   - **Select-to-Clip**: Highlight any text in an AI response and click **"Add to Export"** right next to **"Follow up on this"**, preserving bold text, inline code, math formulas, and code blocks.
+   - **Block-Level Hover Handle**: Hover to the left of any paragraph, list item, code block, or math block to reveal a `+` button (toggleable in the extension popup; turns into `✓` once clipped, click again to remove).
+   - **Unified Export Studio**: Switch seamlessly between **"Full Session Curation"** and **"Selected Clips Only (N)"**, then copy or download as `.md` in one click.
+3. **Dual Paragraph-Level Follow-Up Anchoring**
+   - **Proactive Selection Anchoring**: Highlight any AI text and click **"💬 Follow up on this"** to auto-fill the quote into the chat composer while recording an exact paragraph fingerprint locally.
+   - **Retroactive History Matching**: Automatically detects native quote chips or `>` blockquotes in existing conversations and anchors follow-ups directly underneath the corresponding paragraph or list item (`1. / 2. / 3.`).
+4. **Docked Curation Studio (keeps the original chat visible)**
+   - One-click toggle to exclude **"🚫 Off-Track / Wrong"** turns from export.
+   - Choose a target turn and paragraph to attach a follow-up.
+   - Choose how a mounted turn integrates: **Nested Follow-Up**, **Correction Callout**, or **In-Place Replacement** (with one-click restore to the original text at any time).
+5. **On-Demand "✨ AI Prune & Restructure"**
+   - **Direct API / Local LLM**: Connect via the Background Service Worker to OpenAI / DeepSeek / OpenRouter / local Ollama or Google Gemini API to remove tangents and synthesize a clean structured document.
+   - **Keyless Web Prompt Pack**: No API key required—copy or auto-fill a curated restructuring prompt straight into your current ChatGPT/Gemini tab.
+6. **Obsidian / GitHub / Notion Friendly Markdown Export**
+   - Live-switch between `> [!NOTE]` Callouts, `<details>` collapsible blocks, and standard `>` blockquotes (with automatic indentation alignment inside numbered lists so list numbering never breaks), plus one-click copy or `.md` download.
 
-## 站点适配与语言
+The popup and in-page launch buttons follow the browser UI language (English, simplified Chinese or traditional Chinese). Studio controls and export templates are not yet fully translated.
 
-域名和会话路径统一在 `utils/adapters/sites.ts`；当前会话的标题、正文和输入框由各站点适配器处理，不使用登录令牌或私有 API。详见[站点适配和验证步骤](./docs/site-adapters.md)。
+## Install in Chrome or Edge
 
-弹窗和页内入口随浏览器界面语言显示英文、简体中文或繁体中文，词条位于 `public/_locales/`。工作台内部与导出模板尚未全面翻译。
+1. Download the ZIP from [GitHub Releases](https://github.com/gxcuit/ThreadWeave/releases/latest) and extract it.
+2. Open `chrome://extensions` or `edge://extensions`, enable **Developer mode**, and select **Load unpacked**. Choose the folder containing `manifest.json`.
+3. Open ChatGPT or Gemini and select **Outline** or **Curate and export** at the bottom right. You can also open the **Playground** from the extension popup.
 
-## 本地开发与加载指南
+## Local Development
 
 ```bash
-# 安装依赖
-npm install
+# Install dependencies
+npm ci
 
-# 运行类型检查与单元测试
+# Run type-check and unit tests
 npm run compile
 npm test
 
-# 构建 Chrome / Edge MV3 扩展包
+# Build the Chrome / Edge MV3 extension bundle
 npm run build
 ```
 
-### 在 Chrome / Edge 中加载使用
-
-1. 打开浏览器扩展管理页 `chrome://extensions`（或 `edge://extensions`），开启右上角**开发者模式**。
-2. 点击**加载已解压的扩展程序**，选择项目下的 `.output/chrome-mv3` 目录。
-3. 点击浏览器工具栏上的扩展图标可打开**内置演练沙盒（Playground）**立即体验上述全部编排特性，或直接访问 `https://chatgpt.com` / `https://gemini.google.com` 点击右下角**「整理并导出」**（快捷键 `Alt+Shift+E`）。
-
-## 致谢
-
-感谢 [LINUX DO 社区](https://linux.do/) 的开放交流与技术分享。
+To load a local build, select `.output/chrome-mv3` in **Load unpacked**.
