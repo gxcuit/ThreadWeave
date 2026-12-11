@@ -1,4 +1,5 @@
 {
+  "selectionHighlightHint": { "message": "將所選文字加入匯出，並在原文中保留醒目提示" },
   "extName": {
     "message": "語織 · ThreadWeave — AI 多輪對話編排與結構化匯出",
     "description": "Extension name in Traditional Chinese (max 75 chars)."

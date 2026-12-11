@@ -1,6 +1,6 @@
 # Chrome Web Store listing — ThreadWeave (draft)
 
-Last updated: 2026-12-10
+Last updated: 2026-12-11
 
 ## Listing
 
@@ -8,7 +8,7 @@ Last updated: 2026-12-10
 - Short description: Navigate ChatGPT and Gemini chats with an outline. Clip passages, organize follow-ups, and export structured Markdown notes.
 - Category: Productivity. Default locale: English.
 - Single purpose: Turn selected AI conversations into structured Markdown notes.
-- Description: Open a conversation in ChatGPT or Gemini. Use the outline to jump to a question, answer heading, or either end of the conversation. Clip useful passages, attach follow-ups to the paragraphs they refer to, and copy or download the resulting note. To restructure it with AI, choose your own provider or local model.
+- Description: Open a conversation in ChatGPT or Gemini. Use the outline to jump to a question, answer heading, or either end of the conversation. Clip useful passages and keep selected text highlighted in the original answer, attach follow-ups to the paragraphs they refer to, and copy or download the resulting note. To restructure it with AI, choose your own provider or local model.
 
 ## Permissions and privacy
 
@@ -21,9 +21,11 @@ Last updated: 2026-12-10
 | `https://*/*` | Connect to the user's chosen HTTPS model endpoint for optional AI restructuring. |
 | `http://localhost/*`, `http://127.0.0.1/*` | Connect to a local model chosen by the user. |
 
-Clips and curated documents are saved locally. Running AI restructuring separately sends the prompt and selected conversation material to the configured endpoint, with the configured credential where required.
+Clips, selection highlight locations and curated documents are saved locally. Running AI restructuring separately sends the prompt and selected conversation material to the configured endpoint, with the configured credential where required.
 
 ## Assets and release notes
+
+- v0.4.0 (2026-12-11): selections added to export remain highlighted in the original answer, restore locally when unchanged content reappears, and disappear when clips are removed. No new permissions or network requests. Refresh the in-page clipping screenshot to show highlights.
 
 - Icon: `public/icon/128.png`. README screenshots of the outline and docked studio are in `docs/screenshots/`. Prepare store-size versions before submission.
 - v0.3.0 (2026-12-10): loaded-only outline navigation on both sites, older-turn loading on Gemini, localized popup and in-page controls (en/zh_CN/zh_TW), a compact studio next to the original chat, and faster repeat reads.

@@ -36,6 +36,7 @@ import { BlockHoverClipHandle } from './BlockHoverClipHandle';
 import { ConversationOutline } from './ConversationOutline';
 import { CurationStudio } from './CurationStudio';
 import { SelectionQuotePill } from './SelectionQuotePill';
+import { SelectionHighlights } from './SelectionHighlights';
 
 interface StudioSessionBundle {
   doc: CuratedDocument;
@@ -395,7 +396,8 @@ export const ExtensionHostApp: React.FC = () => {
 
   return (
     <div className="cc-root">
-      <SelectionQuotePill adapter={adapter} />
+      <SelectionHighlights adapter={adapter} clips={clips} href={pageHref} />
+      <SelectionQuotePill key={pageHref} adapter={adapter} />
 
       <BlockHoverClipHandle
         adapter={adapter}

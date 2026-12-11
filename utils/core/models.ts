@@ -69,7 +69,16 @@ export interface PendingQuoteAnchor {
  */
 export type ClipKind = 'selection' | 'block';
 
+export interface SelectionHighlightAnchor {
+  rootKey: string;
+  start: number;
+  end: number;
+  text: string;
+}
+
 export interface ExportClip {
+  /** Optional for compatibility with clips saved before highlighting was added. */
+  highlight?: SelectionHighlightAnchor;
   id: string;
   conversationKey: string;
   kind: ClipKind;

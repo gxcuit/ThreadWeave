@@ -1,4 +1,5 @@
 import type { PlatformAdapter } from './types';
+import { captureSelectionHighlight } from './selection-highlight';
 import {
   htmlFragmentToMarkdown,
   unwrapLayoutRoot,
@@ -162,6 +163,7 @@ export function buildSelectionClip(
   return {
     conversationKey,
     kind: 'selection',
+    highlight: captureSelectionHighlight(range, adapter, doc),
     turnIndex: resolved.turnIndex,
     blockIndex: blockIdx,
     blockFingerprint: resolved.blockFingerprint,

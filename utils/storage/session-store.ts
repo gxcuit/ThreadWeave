@@ -168,6 +168,10 @@ async function saveClips(
 export function isSameClipTarget(a: ExportClip, b: Omit<ExportClip, 'id' | 'createdAt'>): boolean {
   if (a.turnIndex !== b.turnIndex || a.kind !== b.kind) return false;
   if (a.kind === 'block') return a.blockFingerprint === b.blockFingerprint;
+  if (a.highlight && b.highlight) {
+    return a.highlight.rootKey === b.highlight.rootKey &&
+      a.highlight.start === b.highlight.start && a.highlight.end === b.highlight.end;
+  }
   return a.markdown.trim() === b.markdown.trim();
 }
 
@@ -179,7 +183,13 @@ export async function addClip(
   clip: Omit<ExportClip, 'id' | 'createdAt'>
 ): Promise<{ added: boolean; clips: ExportClip[] }> {
   const list = await loadClips(clip.conversationKey);
-  if (list.some((c) => isSameClipTarget(c, clip))) {
+  const existing = list.find((c) => isSameClipTarget(c, clip));
+  if (existing) {
+    // Re-selecting an old clip upgrades it with a restorable location.
+    if (!existing.highlight && clip.highlight) {
+      existing.highlight = clip.highlight;
+      return { added: false, clips: await saveClips(clip.conversationKey, list) };
+    }
     return { added: false, clips: list };
   }
   const next: ExportClip[] = [

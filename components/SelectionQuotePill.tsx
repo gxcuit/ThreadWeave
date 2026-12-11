@@ -3,6 +3,7 @@ import { BookmarkPlus, Check, MessageSquareQuote } from 'lucide-react';
 import { buildSelectionClip } from '@/utils/adapters/block-clipper';
 import type { PlatformAdapter } from '@/utils/adapters/types';
 import type { ExportClip } from '@/utils/core/models';
+import { t } from '@/utils/i18n';
 import {
   addClip,
   appendPendingAnchor,
@@ -196,7 +197,7 @@ export const SelectionQuotePill: React.FC<Props> = ({ adapter }) => {
           <button
             type="button"
             onClick={handleAddSelectionToExport}
-            title="仅将当前划词选中的内容加入选择性导出清单"
+            title={t('selectionHighlightHint')}
             className="flex items-center gap-1 rounded-full px-3 py-1.5 text-emerald-200 transition hover:bg-emerald-600 hover:text-white"
           >
             <BookmarkPlus className="h-3.5 w-3.5" />

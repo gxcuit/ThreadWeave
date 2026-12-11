@@ -6,7 +6,15 @@ English | [简体中文](./README.zh-CN.md)
 
 A browser extension built for **ChatGPT** and **Google Gemini** long conversations (powered by **WXT + React + TypeScript + Manifest V3**). It solves the biggest pain points of exporting linear AI chats: **follow-up questions detached from the paragraphs they refer to**, **off-track or hallucinated turns cluttering the thread**, and **corrections buried at the bottom of the conversation**.
 
-## What's new in v0.3.0
+## What's new in v0.4.0
+
+- Selecting text and choosing **Add to Export** now leaves a yellow background and underline in the original answer.
+- Highlight locations are saved locally with clips and restored after refresh or when unchanged content is mounted again. Removing or clearing clips also removes their highlights.
+- Changed or ambiguous answers are skipped rather than highlighted incorrectly. Re-select an older clip to add its highlight; Markdown export stays unchanged.
+
+[View the v0.4.0 release and download](https://github.com/gxcuit/ThreadWeave/releases/tag/v0.4.0)
+
+### Previous: v0.3.0
 
 - The conversation outline jumps to loaded questions, answer headings, or either end of the chat without scanning the full thread.
 - The curation studio docks beside the original chat (or below it on narrow screens) and shows individual turn details on demand.
@@ -26,6 +34,8 @@ Open **Outline** at the bottom right to jump to a loaded prompt or answer headin
 
 ### 1. In-Page Quote Follow-Up & Block-Level Clipping
 Highlight any text in an AI response to reveal the floating **"Follow up on this | Add to Export"** pill, or hover to the left of any paragraph, list item, or code block to click `+` and collect key blocks on the fly.
+
+After **Add to Export**, the selected passage stays highlighted in the original answer. Open **Selected Clips Only** to review or remove it. The screenshot below predates persistent highlights.
 
 ![In-Page Selection & Block Clipping](./docs/screenshots/in-page-clipping.png)
 
@@ -54,6 +64,7 @@ Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or 
    - Cleanly preserves headings, fenced code blocks (stripping UI noise such as `Copy code` buttons), Markdown tables, and KaTeX / `data-math` equations (`$...$` / `$$...$$`), while filtering out citation badges and collapsed chain-of-thought panels.
 2. **Selective Clipping & Export (Text Selection & Hover `+` Handle)**
    - **Select-to-Clip**: Highlight any text in an AI response and click **"Add to Export"** right next to **"Follow up on this"**, preserving bold text, inline code, math formulas, and code blocks.
+   - **Persistent selection highlights**: Adding a selection to export leaves a yellow underline highlight in the original answer. Highlights are stored locally and restored when the unchanged answer is mounted again; removing or clearing clips removes them. Changed or ambiguous answers are not guessed. Older clips gain highlights when selected again. Markdown export remains unchanged; unsupported browsers still support clipping without the visual highlight.
    - **Block-Level Hover Handle**: Hover to the left of any paragraph, list item, code block, or math block to reveal a `+` button (toggleable in the extension popup; turns into `✓` once clipped, click again to remove).
    - **Unified Export Studio**: Switch seamlessly between **"Full Session Curation"** and **"Selected Clips Only (N)"**, then copy or download as `.md` in one click.
 3. **Dual Paragraph-Level Follow-Up Anchoring**

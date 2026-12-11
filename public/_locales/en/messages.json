@@ -1,4 +1,5 @@
 {
+  "selectionHighlightHint": { "message": "Add the selected text to export and highlight it in the original answer" },
   "extName": {
     "message": "ThreadWeave — Curate & Export AI Chats to Markdown",
     "description": "Extension name shown in browser extension manager and Chrome Web Store (max 75 chars)."
