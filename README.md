@@ -103,3 +103,7 @@ npm run build
 ```
 
 To load a local build, select `.output/chrome-mv3` in **Load unpacked**.
+
+## 致谢
+
+感谢 [LINUX DO 社区](https://linux.do/) 的开放交流与技术分享。
