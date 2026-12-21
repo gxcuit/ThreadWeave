@@ -16,6 +16,7 @@
     "message": "語織 · ThreadWeave — 整理並匯出 AI 對話",
     "description": "Tooltip title for the browser toolbar action button in Traditional Chinese."
   },
+  "answerHeading": { "message": "AI 回答" },
   "outline": {
     "message": "大綱"
   },
@@ -66,6 +67,18 @@
   },
   "openSandbox": {
     "message": "開啟內建練習沙盒"
+  },
+  "aiDetailedNotes": {
+    "message": "依主題整理，保留原文細節（推薦）"
+  },
+  "aiDetailedNotesHint": {
+    "message": "盡量保留原有說明和範例，將追問併入對應段落。只替換對話中明確更正的內容，仍有疑問之處標為「待核實」。"
+  },
+  "aiConciseNotes": {
+    "message": "精簡主題筆記"
+  },
+  "aiConciseNotesHint": {
+    "message": "精簡前言和相近的說明，保留關鍵依據、範例和適用條件，標出待核實的問題。"
   },
   "aiSettings": {
     "message": "AI 糾偏與重構設定（選用）"

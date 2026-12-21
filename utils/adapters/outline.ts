@@ -1,12 +1,34 @@
+import { createAnswerHeadingLevel } from '../core/answer-headings';
+import { t } from '../i18n';
+
 export interface OutlineEntry {
   element: Element;
   turnKey?: string;
   text: string;
-  /** 0 marks a user prompt; 1–6 mark answer heading levels. */
+  /** 1 marks a user prompt; 2–6 mark answer heading levels. */
   level: number;
 }
 
 const OMIT = 'nav, aside, form, [hidden], [inert], [aria-hidden="true"], details:not([open]), .sr-only, .visually-hidden, .screen-reader-only, .cdk-visually-hidden, [data-cc-ignore], [data-markdown-copy="exclude"], model-thoughts';
+
+const HEADINGS = 'h1, h2, h3, h4, h5, h6';
+const OMIT_LABEL = `${OMIT}, button, svg, script, style`;
+
+// Stop at the first visible text or heading, without extracting the answer body.
+function answerIntroTarget(answer: Element): Element | null {
+  const walker = answer.ownerDocument.createTreeWalker(answer, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, {
+    acceptNode(node) {
+      if (node.nodeType === Node.TEXT_NODE) {
+        return node.nodeValue?.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+      }
+      const element = node as Element;
+      if (element.matches(OMIT_LABEL)) return NodeFilter.FILTER_REJECT;
+      return element.matches(HEADINGS) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP;
+    },
+  });
+  const first = walker.nextNode();
+  return first?.nodeType === Node.TEXT_NODE ? first.parentElement : null;
+}
 
 export function readMountedOutline(
   scope: ParentNode,
@@ -16,24 +38,38 @@ export function readMountedOutline(
   turnKey?: (node: Element) => string | undefined,
 ): OutlineEntry[] {
   const entries: OutlineEntry[] = [];
-  for (const node of scope.querySelectorAll(`${prompts}, h1, h2, h3, h4, h5, h6`)) {
+  let currentAnswer: Element | null = null;
+  let headingLevel = createAnswerHeadingLevel();
+  for (const node of scope.querySelectorAll(`${prompts}, ${answers}, ${HEADINGS}`)) {
     if (node.closest(OMIT)) continue;
     const prompt = node.matches(prompts);
     if (prompt) {
       if (node.querySelector(prompts)) continue;
+      currentAnswer = null;
+    } else if (node.matches(answers)) {
+      // Sites nest answer containers; only the innermost one owns the label.
+      if (node.querySelector(answers)) continue;
+      const intro = answerIntroTarget(node);
+      if (intro) entries.push({ element: intro, turnKey: turnKey?.(node), text: t('answerHeading'), level: 2 });
+      continue;
     } else {
       const role = node.closest(`${prompts}, ${answers}`);
-      if (role ? !role.matches(answers) : !answerFallback || !node.closest(answerFallback)) continue;
+      const answer = role ?? (answerFallback && node.closest(answerFallback));
+      if (!answer || (role && !role.matches(answers))) continue;
+      if (answer !== currentAnswer) {
+        currentAnswer = answer;
+        headingLevel = createAnswerHeadingLevel();
+      }
     }
 
     const label = node.cloneNode(true) as Element;
-    label.querySelectorAll(`${OMIT}, button, svg, script, style${prompt ? `, ${answers}` : ''}`).forEach(child => child.remove());
-    label.querySelectorAll('br, p, div, li, h1, h2, h3, h4, h5, h6').forEach(child => {
+    label.querySelectorAll(`${OMIT_LABEL}${prompt ? `, ${answers}` : ''}`).forEach(child => child.remove());
+    label.querySelectorAll(`br, p, div, li, ${HEADINGS}`).forEach(child => {
       child.before(' ');
       child.after(' ');
     });
     const text = (label.textContent ?? '').replace(/\s+/g, ' ').trim();
-    if (text) entries.push({ element: node, turnKey: turnKey?.(node), text, level: prompt ? 0 : Number(node.tagName[1]) });
+    if (text) entries.push({ element: node, turnKey: turnKey?.(node), text, level: prompt ? 1 : headingLevel(Number(node.tagName[1])) });
   }
   return entries;
 }

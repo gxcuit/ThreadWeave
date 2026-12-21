@@ -51,7 +51,7 @@ Skip exporting an entire marathon chat when you only need a few answers—switch
 ![Selective Clips Export](./docs/screenshots/selective-clips.png)
 
 ### 4. On-Demand "✨ AI Prune & Restructure"
-Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or local **Ollama** model to prune tangents and merge corrections into a cohesive article—or use the **Keyless Web Prompt Pack** to copy/inject a structured restructuring prompt right into your active ChatGPT/Gemini tab.
+By default, the prompt asks the model to group notes by topic, keep the original explanations, code, and examples, and place follow-ups alongside the passages they clarify. It asks the model to apply corrections established in the conversation and flag unresolved questions for review. Choose **Concise notes by topic** for a shorter version.
 
 ![AI Prune & Restructure](./docs/screenshots/ai-restructure.png)
 
@@ -75,9 +75,10 @@ Connect directly to your own OpenAI / DeepSeek / OpenRouter / Gemini API key or 
    - Choose a target turn and paragraph to attach a follow-up.
    - Choose how a mounted turn integrates: **Nested Follow-Up**, **Correction Callout**, or **In-Place Replacement** (with one-click restore to the original text at any time).
 5. **On-Demand "✨ AI Prune & Restructure"**
-   - **Direct API / Local LLM**: Connect via the Background Service Worker to OpenAI / DeepSeek / OpenRouter / local Ollama or Google Gemini API to remove tangents and synthesize a clean structured document.
+   - **Direct API / Local LLM**: Connect via the Background Service Worker to OpenAI / DeepSeek / OpenRouter / local Ollama or Google Gemini API to generate editable Markdown notes.
    - **Keyless Web Prompt Pack**: No API key required—copy or auto-fill a curated restructuring prompt straight into your current ChatGPT/Gemini tab.
 6. **Obsidian / GitHub / Notion Friendly Markdown Export**
+   - The outline and Markdown exports use the same hierarchy: questions are level 1 (`#`), and answer sections start at level 2 (`##`). Answers that open with text instead of a heading start with **AI answer**.
    - Live-switch between `> [!NOTE]` Callouts, `<details>` collapsible blocks, and standard `>` blockquotes (with automatic indentation alignment inside numbered lists so list numbering never breaks), plus one-click copy or `.md` download.
 
 The popup and in-page launch buttons follow the browser UI language (English, simplified Chinese or traditional Chinese). Studio controls and export templates are not yet fully translated.

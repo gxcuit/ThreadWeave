@@ -51,7 +51,7 @@
 ![选择性摘录导出](./docs/screenshots/selective-clips.png)
 
 ### 4. 按需触发的「✨ AI 纠偏与重构」
-支持直连自有 API / 本地 Ollama 模型自动过滤跑偏废话并融合勘误，也支持**免 Key 模式**一键生成或填入重构 Prompt 包，借力当前网页端 ChatGPT / Gemini 完成结构化文章提炼。
+默认按主题整理笔记，尽量保留 AI 原文、代码和示例，把追问放到相关段落。模型会根据对话中明确的纠错修改对应内容，把尚无定论的问题标为「待核实」。想快速回顾时，可以选择「精简主题笔记」。
 
 ![AI 纠偏与重构](./docs/screenshots/ai-restructure.png)
 
@@ -75,9 +75,10 @@
    - 点击「挂载到段落」，选择目标轮次和段落，将后续问答归位；
    - 支持「作为追问嵌套」、「作为修正说明块」或「直接替换原段落正文」（随时可一键恢复原文）。
 5. **按需手动触发的「✨ AI 纠偏与重构」**
-   - **API / 本地模型直连**：通过 Background Service Worker 连接 OpenAI / DeepSeek / OpenRouter / 本地 Ollama 或 Gemini API，一键去跑偏并重组结构化文稿；
+   - **API / 本地模型直连**：通过 Background Service Worker 连接 OpenAI / DeepSeek / OpenRouter / 本地 Ollama 或 Gemini API，生成可编辑的 Markdown 笔记；
    - **免 Key 网页端借力**：无需配置任何密钥，一键复制或填入组装好的重构 Prompt 包交由当前网页端 AI 完成总结重构。
 6. **Obsidian / GitHub / Notion 友好导出**
+   - 大纲和 Markdown 导出使用相同的标题层级：提问是一级标题（`#`），回答中的标题从二级（`##`）开始。如果回答以正文开头，自动补上「AI 回答」作为二级标题。
    - 支持实时切换 `> [!NOTE]` Callout、`<details>` 折叠块、`>` 标准引用块三种嵌套风格（列表内挂载自动对齐缩进不断号），一键复制或下载 `.md` 文件。
 
 ## 站点适配与语言

@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+import { createAnswerHeadingLevel } from './answer-headings';
 import type {
   ContentBlock,
   ConversationTurn,
@@ -19,7 +21,38 @@ export function formatBlockForMarkdown(block: ContentBlock): string {
   return body;
 }
 
-function summarizePromptOneLine(prompt: string): string {
+/** Format one answer in block order, including multi-block selections and edits. */
+export function createAnswerFormatter(addHeading: boolean) {
+  const headingLevel = createAnswerHeadingLevel();
+  let started = false;
+
+  return (markdown: string) => {
+    if (!markdown) return '';
+    let fence = '';
+    const lines = markdown.split('\n');
+    for (const [index, line] of lines.entries()) {
+      const marker = line.match(/^ {0,3}(`{3,}|~{3,}|\$\$(?=\s*$))/)?.[1];
+      if (fence) {
+        if (marker?.startsWith(fence) && line.trim() === marker) fence = '';
+        continue;
+      }
+      if (marker) {
+        fence = marker;
+        continue;
+      }
+      lines[index] = line.replace(/^( {0,3})(#{1,6})(?=[ \t]|$)/, (_, indent, marks) =>
+        indent + '#'.repeat(headingLevel(marks.length))
+      );
+    }
+    if (!started && addHeading && !/^##(?:[ \t]|$)/.test(lines[0])) {
+      lines.unshift(`## ${t('answerHeading')}`, '');
+    }
+    started = true;
+    return lines.join('\n');
+  };
+}
+
+export function summarizePromptOneLine(prompt: string): string {
   const oneLine = prompt.replace(/\s+/g, ' ').trim();
   return oneLine.length > 90 ? `${oneLine.slice(0, 88)}…` : oneLine;
 }
@@ -27,10 +60,11 @@ function summarizePromptOneLine(prompt: string): string {
 function formatTurnBlocksBody(blocks: ContentBlock[]): string {
   const activeBlocks = blocks.filter((b) => !b.deleted);
   const parts: string[] = [];
+  const formatAnswer = createAnswerFormatter(false);
   for (let i = 0; i < activeBlocks.length; i++) {
     const curr = activeBlocks[i];
     const prev = i > 0 ? activeBlocks[i - 1] : null;
-    const formatted = formatBlockForMarkdown(curr);
+    const formatted = formatAnswer(formatBlockForMarkdown(curr));
     if (!formatted) continue;
 
     if (prev && prev.type === 'list-item' && curr.type === 'list-item') {
@@ -150,13 +184,16 @@ export function renderCuratedMarkdown(doc: CuratedDocument): string {
     );
   }
 
-  lines.push(`# ${doc.title}`, '');
+  if (!exportOptions.includeUserPrompts || !mainTurns.some(turn => turn.cleanUserPrompt.trim())) {
+    lines.push(`# ${doc.title}`, '');
+  }
 
   mainTurns.forEach((turn, mainIdx) => {
-    if (exportOptions.includeUserPrompts && turn.cleanUserPrompt.trim()) {
+    const showPrompt = exportOptions.includeUserPrompts && !!turn.cleanUserPrompt.trim();
+    if (showPrompt) {
       const promptLines = turn.cleanUserPrompt.trim().split('\n');
       const headingSummary = summarizePromptOneLine(promptLines[0]);
-      lines.push(`## ${mainIdx + 1}. ${headingSummary}`, '');
+      lines.push(`# ${mainIdx + 1}. ${headingSummary}`, '');
       if (promptLines.length > 1 || promptLines[0].length > 90) {
         lines.push(prefixBlockquoteLines(turn.cleanUserPrompt.trim()), '');
       }
@@ -164,11 +201,12 @@ export function renderCuratedMarkdown(doc: CuratedDocument): string {
       lines.push('---', '');
     }
 
+    const formatAnswer = createAnswerFormatter(showPrompt);
     const blocks = turn.assistantBlocks.filter((b) => !b.deleted);
     for (let bIdx = 0; bIdx < blocks.length; bIdx++) {
       const block = blocks[bIdx];
       const nextBlock = bIdx + 1 < blocks.length ? blocks[bIdx + 1] : null;
-      const renderedBlock = formatBlockForMarkdown(block);
+      const renderedBlock = formatAnswer(formatBlockForMarkdown(block));
       if (renderedBlock) {
         lines.push(renderedBlock);
       }

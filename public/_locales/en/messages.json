@@ -16,6 +16,7 @@
     "message": "ThreadWeave — Curate & Export AI Chats",
     "description": "Tooltip title for the browser toolbar action button."
   },
+  "answerHeading": { "message": "AI answer" },
   "outline": {
     "message": "Outline"
   },
@@ -66,6 +67,18 @@
   },
   "openSandbox": {
     "message": "Open playground"
+  },
+  "aiDetailedNotes": {
+    "message": "Detailed notes by topic (recommended)"
+  },
+  "aiDetailedNotesHint": {
+    "message": "Keep the original explanations and examples. Fold in follow-ups and confirmed corrections, and flag unresolved questions for review."
+  },
+  "aiConciseNotes": {
+    "message": "Concise notes by topic"
+  },
+  "aiConciseNotesHint": {
+    "message": "Condense explanations while keeping key evidence, examples, and conditions. Flag unresolved questions for review."
   },
   "aiSettings": {
     "message": "AI restructuring settings (optional)"

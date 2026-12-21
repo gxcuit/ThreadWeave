@@ -16,6 +16,7 @@ import {
 } from '@/utils/ai/prompt-builder';
 import type { CurationAction } from '@/utils/core/curation-reducer';
 import type { CuratedDocument } from '@/utils/core/models';
+import { t } from '@/utils/i18n';
 import {
   DEFAULT_AI_SETTINGS,
   loadAISettings,
@@ -189,10 +190,10 @@ export const AIRestructurePanel: React.FC<Props> = ({
             }`}
           >
             <div className="text-xs font-bold text-slate-900">
-              🎯 纠偏过滤 + 追问就近归位（推荐）
+              🎯 {t('aiDetailedNotes')}
             </div>
             <p className="mt-1 text-[11px] text-slate-600">
-              自动剔除剩余跑偏废话，将追问补充归入对应段落，遇到前后勘误直接采用正确代码/参数，完整保留代码块与数学公式。
+              {t('aiDetailedNotesHint')}
             </p>
           </button>
 
@@ -206,10 +207,10 @@ export const AIRestructurePanel: React.FC<Props> = ({
             }`}
           >
             <div className="text-xs font-bold text-slate-900">
-              📚 提炼为结构化知识笔记
+              📚 {t('aiConciseNotes')}
             </div>
             <p className="mt-1 text-[11px] text-slate-600">
-              去除「一问一答」对话外壳，将多轮探讨总结重组为层次分明的技术文章或学习笔记。
+              {t('aiConciseNotesHint')}
             </p>
           </button>
         </div>

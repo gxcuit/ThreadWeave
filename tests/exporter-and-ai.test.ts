@@ -86,11 +86,36 @@ function createSampleDoc(): CuratedDocument {
 }
 
 describe('Markdown Exporter & On-Demand AI Restructure Builder', () => {
+  it('reserves H1 for questions and nests edited answer headings without rewriting code or math', () => {
+    const doc = createSampleDoc();
+    const example = '```sh\n# comment\n```\n\n$$\n# equation\n$$';
+    doc.turns[0].assistantBlocks = [
+      { id: 'a', type: 'heading', rawMarkdown: '# 构建', fingerprint: 'a' },
+      { id: 'b', type: 'paragraph', rawMarkdown: '旧内容', fingerprint: 'b',
+        editedMarkdown: `## 镜像\n\n${example}\n\n# 发布` },
+    ];
+    doc.turns[1].disposition = 'main';
+    doc.turns[1].assistantBlocks[0].rawMarkdown = '### 推荐';
+    expect(renderCuratedMarkdown(doc)).toBe(
+      `# 1. 总结两步部署流程\n\n## 构建\n\n### 镜像\n\n${example}\n\n## 发布\n\n` +
+      '# 2. 跑偏问题：帮我推荐一部电影\n\n## 推荐\n'
+    );
+  });
+
+  it('keeps the document title and omits question labels when prompts are hidden', () => {
+    const doc = createSampleDoc();
+    doc.exportOptions.includeUserPrompts = false;
+    const md = renderCuratedMarkdown(doc);
+    expect(md).toMatch(/^# 容器部署指南\n\n1\. 构建/);
+    expect(md).not.toContain('总结两步部署流程');
+  });
+
   it('indents nested follow-ups inside ordered lists so numbering stays unbroken and omits excluded turns', () => {
     const doc = createSampleDoc();
     const mdCallout = renderCuratedMarkdown(doc);
 
     expect(mdCallout).not.toContain('星际穿越');
+    expect(mdCallout).toMatch(/^# 1\. 总结两步部署流程\n\n## AI answer\n\n1\. /);
     // 第 1 项下方缩进 3 个空格嵌套 Callout，随后紧接 2. 执行滚动更新发布脚本
     expect(mdCallout).toContain('1. 构建容器镜像并推送仓库');
     expect(mdCallout).toContain('   > [!NOTE] 💡 追问：多架构镜像怎么构建？');
@@ -108,6 +133,28 @@ describe('Markdown Exporter & On-Demand AI Restructure Builder', () => {
     expect(mdDetails).toContain('   <details>');
     expect(mdDetails).toContain('   <summary>💡 追问：多架构镜像怎么构建？</summary>');
   });
+
+  it.each(['curate-restructure', 'summary-note'] as const)(
+    'applies the same correction and organization rules to direct and web prompts for %s',
+    (preset) => {
+      const doc = createSampleDoc();
+      doc.mounts[0].mode = 'correction';
+      const { systemPrompt, userMessage, combinedWebPrompt } = buildAIRestructurePrompts(doc, {
+        preset,
+        customInstruction: '保留多架构示例',
+      });
+
+      expect(systemPrompt).toContain(preset === 'curate-restructure' ? '不做摘要' : '可压缩铺垫');
+      expect(systemPrompt).toContain('按主题和依赖关系');
+      expect(systemPrompt).toContain('只删除被推翻的部分');
+      expect(systemPrompt).toContain('「待核实」');
+      expect(systemPrompt).toContain('保留多架构示例');
+      expect(userMessage).toContain('轮次 #1 第 1 段/项」的勘误修正');
+      expect(userMessage).toContain('【提问引用原文】：构建容器镜像并推送仓库');
+      expect(combinedWebPrompt).toContain(systemPrompt);
+      expect(combinedWebPrompt).toContain(userMessage);
+    }
+  );
 
   it('builds AI restructure prompts omitting excluded turns and preserving inner code fences on unwrap', () => {
     const doc = createSampleDoc();

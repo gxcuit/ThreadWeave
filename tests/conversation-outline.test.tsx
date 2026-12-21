@@ -169,8 +169,33 @@ describe('mounted conversation outline', () => {
   it('reads ChatGPT prompts and answer headings in DOM order, including an isolated mounted answer', () => {
     const entries = chatgptAdapter.getMountedOutline(fixture(transcript));
     expect(entries.map(({ text, level }) => [text, level])).toEqual([
-      ['How does this work? Prompt heading', 0], ['Overview', 2], ['Another mounted answer', 3],
+      ['How does this work? Prompt heading', 1], ['Overview', 2], ['Another mounted answer', 2],
     ]);
+  });
+
+  it('starts each answer at level two and nests subsections without skipping levels', () => {
+    const doc = fixture(`<main>
+      <div data-turn="user">First</div>
+      <div data-turn="assistant"><h1>A</h1><h3>B</h3><h4>C</h4><h1>D</h1></div>
+      <div data-turn="user">Second</div>
+      <div data-turn="assistant"><h4>E</h4><h5>F</h5></div>
+    </main>`);
+    expect(chatgptAdapter.getMountedOutline(doc).map(entry => entry.level)).toEqual([1, 2, 3, 4, 2, 1, 2, 3]);
+  });
+
+  it('adds one jump target for a plain answer or introduction, skipping hidden content', () => {
+    const doc = fixture(`<main>
+      <user-query>Question</user-query>
+      <model-response><message-content><p>Plain answer</p></message-content></model-response>
+      <user-query>Next</user-query>
+      <model-response><message-content>Intro<h3>Details</h3></message-content></model-response>
+      <model-response><model-thoughts>Hidden</model-thoughts><button>Copy</button></model-response>
+    </main>`);
+    const entries = geminiAdapter.getMountedOutline(doc);
+    expect(entries.map(({ text, level }) => [text, level])).toEqual([
+      ['Question', 1], ['AI answer', 2], ['Next', 1], ['AI answer', 2], ['Details', 2],
+    ]);
+    expect(entries[1].element).toBe(doc.querySelector('message-content p'));
   });
 
   it('excludes the Gemini sidebar and thought headings, and supports reverse transcript edges', () => {
@@ -180,7 +205,9 @@ describe('mounted conversation outline', () => {
         <user-query><span class="cdk-visually-hidden">You said:</span>Question</user-query>
         <model-response><model-thoughts><h2>Thought</h2></model-thoughts><message-content><h1>Answer</h1></message-content></model-response>
       </infinite-scroller>`);
-    expect(geminiAdapter.getMountedOutline(doc).map(entry => entry.text)).toEqual(['Question', 'Answer']);
+    expect(geminiAdapter.getMountedOutline(doc).map(({ text, level }) => [text, level])).toEqual([
+      ['Question', 1], ['Answer', 2],
+    ]);
     const scroller = geminiAdapter.getTranscriptScroller(doc)!;
     document.body.append(scroller);
     try {
@@ -214,6 +241,7 @@ describe('mounted conversation outline', () => {
       expect(screen.getByRole('button', { name: 'Outline' }).getAttribute('popovertarget')).toBe(panel.id);
       fireEvent(panel, Object.assign(new Event('toggle', { bubbles: true }), { newState: 'open' }));
       const outline = within(panel);
+      expect(outline.getAllByRole('listitem').map(item => item.getAttribute('aria-level'))).toEqual(['1', '2', '2']);
       fireEvent.click(outline.getByRole('button', { name: 'Overview' }));
       expect(scrollIntoView).toHaveBeenCalledWith({ behavior: 'instant', block: 'center' });
       expect(scrollTo).not.toHaveBeenCalled();

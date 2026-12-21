@@ -14,7 +14,7 @@ export function groupOutline(entries: OutlineEntry[]) {
   const occurrences = new Map<string, number>();
   for (const entry of entries) {
     const last = groups.at(-1);
-    if (last && (entry.turnKey ? last.entries[0].turnKey === entry.turnKey : entry.level > 0)) {
+    if (last && (entry.turnKey ? last.entries[0].turnKey === entry.turnKey : entry.level > 1)) {
       last.entries.push(entry);
       continue;
     }

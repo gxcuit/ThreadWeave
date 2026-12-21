@@ -1,14 +1,10 @@
+import { createAnswerFormatter, summarizePromptOneLine } from './markdown-exporter';
 import type { ExportClip, ExportOptions } from './models';
 
 export interface ClipExportMeta {
   title: string;
   platform: string;
   sourceUrl: string;
-}
-
-function summarizePromptOneLine(prompt: string): string {
-  const oneLine = prompt.replace(/\s+/g, ' ').trim();
-  return oneLine.length > 90 ? `${oneLine.slice(0, 88)}…` : oneLine;
 }
 
 /** 按原文顺序排序：轮次 → 段落序号 → 添加时间 */
@@ -46,8 +42,11 @@ export function renderClipsMarkdown(
     );
   }
 
-  lines.push(`# ${meta.title}`, '');
+  if (!options.includeUserPrompts || !sorted.some(clip => clip.markdown.trim() && clip.userPrompt.trim())) {
+    lines.push(`# ${meta.title}`, '');
+  }
 
+  let formatAnswer = createAnswerFormatter(false);
   let currentTurn = -1;
   let sectionNo = 0;
   let prevClip: ExportClip | null = null;
@@ -60,8 +59,10 @@ export function renderClipsMarkdown(
       currentTurn = clip.turnIndex;
       sectionNo += 1;
       prevClip = null;
-      if (options.includeUserPrompts && clip.userPrompt.trim()) {
-        lines.push(`## ${sectionNo}. ${summarizePromptOneLine(clip.userPrompt)}`, '');
+      const showPrompt = options.includeUserPrompts && !!clip.userPrompt.trim();
+      formatAnswer = createAnswerFormatter(showPrompt);
+      if (showPrompt) {
+        lines.push(`# ${sectionNo}. ${summarizePromptOneLine(clip.userPrompt)}`, '');
       } else if (sectionNo > 1) {
         lines.push('---', '');
       }
@@ -76,7 +77,7 @@ export function renderClipsMarkdown(
     if (compactWithPrev && lines[lines.length - 1] === '') {
       lines.pop();
     }
-    lines.push(body, '');
+    lines.push(formatAnswer(body), '');
     prevClip = clip;
   }
 

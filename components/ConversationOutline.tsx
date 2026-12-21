@@ -151,9 +151,9 @@ export function ConversationOutline({ adapter, href }: { adapter: PlatformAdapte
               if (edge.current === 'top' && el.scrollTop > 1) edge.current = undefined;
             }} className="max-h-[min(50dvh,22rem)] list-none space-y-0.5 overflow-y-auto overscroll-contain">
               {groups.map(group => group.entries.map((entry, index) => (
-                <li key={`${group.key}:${index}`} style={{ paddingInlineStart: entry.level ? `${Math.min(entry.level, 4) * 0.65}rem` : undefined }}>
+                <li key={`${group.key}:${index}`} aria-level={entry.level} style={{ paddingInlineStart: `${(entry.level - 1) * 0.65}rem` }}>
                   <button type="button" onClick={() => jumpToEntry(group, index)} title={entry.text}
-                    className={`block w-full break-words rounded-md px-2 py-1.5 text-start hover:bg-indigo-50 ${entry.level ? 'text-slate-700' : 'font-semibold'}`}>
+                    className={`block w-full break-words rounded-md px-2 py-1.5 text-start hover:bg-indigo-50 ${entry.level === 1 ? 'font-semibold' : 'text-slate-700'}`}>
                     <span className="line-clamp-2">{entry.text}</span>
                   </button>
                 </li>

@@ -84,17 +84,30 @@ describe('Selective Clip Export (Selection & Left-Hover Paragraph Add)', () => {
     );
 
     expect(md).toContain('export_scope: "clips=3"');
-    expect(md).toContain('## 1. 分布式锁总体步骤');
+    expect(md).toContain('title: "Redis 锁摘录笔记"');
+    expect(md).not.toContain('# Redis 锁摘录笔记');
+    expect(md).toContain('\n# 1. 分布式锁总体步骤\n\n## AI answer\n');
     // 相邻列表项紧凑相连，且排在第 2 轮之前
     expect(md).toContain(
       '1. 第一步：生成唯一客户端标识\n2. 第二步：配置 Watchdog 续期'
     );
-    expect(md.indexOf('## 1. 分布式锁总体步骤')).toBeLessThan(
-      md.indexOf('## 2. 如何保证加锁原子性？')
-    );
+    expect(md).toContain('配置 Watchdog 续期\n\n# 2. 如何保证加锁原子性？\n\n## AI answer\n');
 
     const afterRemove = await removeClip(convKey, loaded[0].id);
     expect(afterRemove).toHaveLength(2);
+  });
+
+  it('normalizes headings across clips and inside multi-section selections', () => {
+    const clip = {
+      id: 'one', kind: 'selection' as const, conversationKey: 'test', createdAt: 1,
+      userPrompt: 'Question', turnIndex: 0, blockIndex: 0, markdown: '### Overview',
+    };
+    const md = renderClipsMarkdown(
+      { title: 'Clips', platform: 'chatgpt', sourceUrl: '' },
+      [clip, { ...clip, id: 'two', blockIndex: 1, markdown: '#### Example\n\n~~~sh\n# test\n~~~\n\n### Summary' }],
+      { includeFrontmatter: false, includeUserPrompts: true }
+    );
+    expect(md).toBe('# 1. Question\n\n## Overview\n\n### Example\n\n~~~sh\n# test\n~~~\n\n## Summary\n');
   });
 
   it('extracts formatted Markdown from DOM selection and resolves hovered block on left side', () => {

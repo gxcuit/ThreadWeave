@@ -16,6 +16,7 @@
     "message": "语织 · ThreadWeave — 整理并导出 AI 对话",
     "description": "Tooltip title for the browser toolbar action button in Simplified Chinese."
   },
+  "answerHeading": { "message": "AI 回答" },
   "outline": {
     "message": "大纲"
   },
@@ -66,6 +67,18 @@
   },
   "openSandbox": {
     "message": "打开内置演练沙盒"
+  },
+  "aiDetailedNotes": {
+    "message": "按主题整理，保留原文细节（推荐）"
+  },
+  "aiDetailedNotesHint": {
+    "message": "尽量保留原有解释和示例，把追问并入对应段落。只替换对话中明确纠正的内容，仍有疑问的地方标为「待核实」。"
+  },
+  "aiConciseNotes": {
+    "message": "精简主题笔记"
+  },
+  "aiConciseNotesHint": {
+    "message": "压缩铺垫和相近的解释，保留关键依据、示例和适用条件，标出待核实的问题。"
   },
   "aiSettings": {
     "message": "AI 纠偏与重构设置（可选）"

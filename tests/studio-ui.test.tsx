@@ -190,8 +190,8 @@ describe('CurationStudio UI Integration', () => {
 
     // 默认是「渲染预览」模式：标题渲染为 <h1>，且不包含已删除的第二段
     expect(screen.getByText(/Markdown 渲染预览/)).toBeTruthy();
-    const h1 = container.querySelector('h1');
-    expect(h1?.textContent).toContain('删除段落与预览测试');
+    expect(container.querySelector('h1')?.textContent).toBe('1. 介绍 React Hooks');
+    expect(container.querySelector('aside h2')?.textContent).toBe('AI answer');
 
     // 切换到「源码」模式，验证源码中不含第二段，含 # 标题和 **useState**
     const sourceToggleBtn = screen.getByRole('button', { name: '源码' });
