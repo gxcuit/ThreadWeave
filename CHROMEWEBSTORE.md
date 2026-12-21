@@ -1,6 +1,6 @@
 # Chrome Web Store listing — ThreadWeave (draft)
 
-Last updated: 2026-12-11
+Last updated: 2026-12-21
 
 ## Listing
 
@@ -8,7 +8,7 @@ Last updated: 2026-12-11
 - Short description: Navigate ChatGPT and Gemini chats with an outline. Clip passages, organize follow-ups, and export structured Markdown notes.
 - Category: Productivity. Default locale: English.
 - Single purpose: Turn selected AI conversations into structured Markdown notes.
-- Description: Open a conversation in ChatGPT or Gemini. Use the outline to jump to a question, answer heading, or either end of the conversation. Clip useful passages and keep selected text highlighted in the original answer, attach follow-ups to the paragraphs they refer to, and copy or download the resulting note. To restructure it with AI, choose your own provider or local model.
+- Description: Open a conversation in ChatGPT or Gemini. Use the outline to jump to a question or answer heading. Choose Top to load earlier entries, then Bottom to return to the latest message without losing the outline. Clip useful passages and keep selected text highlighted in the original answer, attach follow-ups to the paragraphs they refer to, and copy or download the resulting note. To restructure it with AI, choose your own provider or local model.
 
 ## Permissions and privacy
 
@@ -25,6 +25,7 @@ Clips, selection highlight locations and curated documents are saved locally. Ru
 
 ## Assets and release notes
 
+- Unreleased (2026-12-21): the outline keeps visited questions and headings in memory for the open conversation. Top loads older entries on demand. Refresh the outline screenshot to show the updated hint.
 - v0.4.0 (2026-12-11): selections added to export remain highlighted in the original answer, restore locally when unchanged content reappears, and disappear when clips are removed. No new permissions or network requests. Refresh the in-page clipping screenshot to show highlights.
 
 - Icon: `public/icon/128.png`. README screenshots of the outline and docked studio are in `docs/screenshots/`. Prepare store-size versions before submission.

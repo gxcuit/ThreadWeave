@@ -1,5 +1,6 @@
 export interface OutlineEntry {
   element: Element;
+  turnKey?: string;
   text: string;
   /** 0 marks a user prompt; 1–6 mark answer heading levels. */
   level: number;
@@ -7,7 +8,13 @@ export interface OutlineEntry {
 
 const OMIT = 'nav, aside, form, [hidden], [inert], [aria-hidden="true"], details:not([open]), .sr-only, .visually-hidden, .screen-reader-only, .cdk-visually-hidden, [data-cc-ignore], [data-markdown-copy="exclude"], model-thoughts';
 
-export function readMountedOutline(scope: ParentNode, prompts: string, answers: string, answerFallback?: string): OutlineEntry[] {
+export function readMountedOutline(
+  scope: ParentNode,
+  prompts: string,
+  answers: string,
+  answerFallback?: string,
+  turnKey?: (node: Element) => string | undefined,
+): OutlineEntry[] {
   const entries: OutlineEntry[] = [];
   for (const node of scope.querySelectorAll(`${prompts}, h1, h2, h3, h4, h5, h6`)) {
     if (node.closest(OMIT)) continue;
@@ -26,7 +33,7 @@ export function readMountedOutline(scope: ParentNode, prompts: string, answers: 
       child.after(' ');
     });
     const text = (label.textContent ?? '').replace(/\s+/g, ' ').trim();
-    if (text) entries.push({ element: node, text, level: prompt ? 0 : Number(node.tagName[1]) });
+    if (text) entries.push({ element: node, turnKey: turnKey?.(node), text, level: prompt ? 0 : Number(node.tagName[1]) });
   }
   return entries;
 }

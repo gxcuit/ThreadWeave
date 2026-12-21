@@ -1,30 +1,44 @@
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { ListTree } from 'lucide-react';
-import { scrollTranscriptToEdge, type OutlineEntry } from '@/utils/adapters/outline';
+import { scrollTranscriptToEdge } from '@/utils/adapters/outline';
+import { groupOutline, mergeOutline, type CachedGroup } from '@/utils/adapters/outline-cache';
 import type { PlatformAdapter } from '@/utils/adapters/types';
 import { t } from '@/utils/i18n';
 
-const itemIds = new WeakMap<Element, number>();
-let nextId = 0;
-function itemId(element: Element) {
-  let id = itemIds.get(element);
-  if (id === undefined) itemIds.set(element, id = nextId++);
-  return id;
-}
+type Edge = 'top' | 'bottom';
 
 export function ConversationOutline({ adapter, href }: { adapter: PlatformAdapter; href: string }) {
   const panelId = useId();
   const [open, setOpen] = useState(false);
-  const [entries, setEntries] = useState<OutlineEntry[]>([]);
+  const [groups, setGroups] = useState<CachedGroup[]>([]);
+  const [hint, setHint] = useState<'outlineMounted' | 'outlineLoading' | 'outlinePartial'>('outlineMounted');
+  const list = useRef<HTMLUListElement>(null);
+  const edge = useRef<Edge | undefined>('bottom');
+  const navigation = useRef<AbortController | null>(null);
+  const completed = useRef(new WeakMap<HTMLElement, number>());
+
+  const refresh = useCallback((prependedHeight = 0) => {
+    if (window.location.href !== href) return;
+    const mounted = adapter.getMountedOutline(document);
+    const top = (adapter.getTranscriptScroller(document) ?? document.scrollingElement)?.scrollTop ?? 0;
+    const direction = edge.current;
+    setGroups(previous => {
+      const anchored = prependedHeight
+        ? previous.map(group => ({ ...group, top: group.top + prependedHeight }))
+        : previous;
+      return mergeOutline(anchored, mounted, top, direction);
+    });
+  }, [adapter, href]);
+
+  function alignList() {
+    if (list.current && edge.current) {
+      list.current.scrollTop = edge.current === 'top' ? 0 : list.current.scrollHeight;
+    }
+  }
+  useLayoutEffect(alignList, [open, groups]);
 
   useEffect(() => {
     if (!open) return;
-    function refresh() {
-      const next = window.location.href === href ? adapter.getMountedOutline(document) : [];
-      setEntries(previous => previous.length === next.length && previous.every((entry, index) =>
-        entry.element === next[index].element && entry.text === next[index].text && entry.level === next[index].level
-      ) ? previous : next);
-    }
     refresh();
     let timer: number | undefined;
     const observer = new MutationObserver(() => {
@@ -36,23 +50,73 @@ export function ConversationOutline({ adapter, href }: { adapter: PlatformAdapte
     });
     observer.observe(document.body, { subtree: true, childList: true, characterData: true });
     return () => {
+      navigation.current?.abort();
       observer.disconnect();
       window.clearTimeout(timer);
     };
-  }, [adapter, href, open]);
+  }, [open, refresh]);
 
-  function jumpToEdge(edge: 'top' | 'bottom') {
+  async function jumpToEdge(target: Edge) {
     if (window.location.href !== href) return;
-    const scroller = adapter.getTranscriptScroller(document) ?? document.scrollingElement;
-    if (scroller) scrollTranscriptToEdge(scroller, edge);
+    navigation.current?.abort();
+    // Capture the outgoing window even if its observer update is still pending.
+    refresh();
+    edge.current = target;
+    alignList();
+    const scroller = adapter.getTranscriptScroller(document);
+    if (target === 'bottom' || !scroller || !adapter.loadOutlineToTop || completed.current.get(scroller) === scroller.scrollHeight) {
+      setHint('outlineMounted');
+      const container = scroller ?? document.scrollingElement;
+      if (container) scrollTranscriptToEdge(container, target);
+      return;
+    }
+    const controller = new AbortController();
+    navigation.current = controller;
+    const { signal } = controller;
+    const cancel = () => controller.abort();
+    scroller.addEventListener('wheel', cancel, { passive: true, signal });
+    scroller.addEventListener('touchstart', cancel, { passive: true, signal });
+    setHint('outlineLoading');
+    try {
+      const complete = await adapter.loadOutlineToTop(scroller, refresh, signal);
+      if (signal.aborted || window.location.href !== href) return;
+      if (complete) completed.current.set(scroller, scroller.scrollHeight);
+      setHint(complete ? 'outlineMounted' : 'outlinePartial');
+    } catch {
+      if (!signal.aborted) setHint('outlinePartial');
+    } finally {
+      if (signal.aborted && navigation.current === controller) setHint('outlineMounted');
+      controller.abort();
+    }
   }
 
-  function jumpToEntry(entry: OutlineEntry) {
-    if (window.location.href !== href || !entry.element.isConnected) return;
-    // A virtual list can recycle this node before the observer refreshes the outline.
-    const stillCurrent = adapter.getMountedOutline(document).some(current =>
-      current.element === entry.element && current.text === entry.text && current.level === entry.level);
-    if (stillCurrent) entry.element.scrollIntoView({ behavior: 'instant', block: 'center' });
+  async function jumpToEntry(group: CachedGroup, index: number) {
+    if (window.location.href !== href) return;
+    navigation.current?.abort();
+    setHint('outlineMounted');
+    edge.current = undefined;
+    const controller = new AbortController();
+    navigation.current = controller;
+    const label = group.entries[index];
+    for (let attempt = 0; attempt < 12; attempt++) {
+      if (controller.signal.aborted || window.location.href !== href) return;
+      const current = groupOutline(adapter.getMountedOutline(document)).find(item => item.key === group.key);
+      if (current) {
+        const entry = current.entries[index];
+        if (entry?.text === label.text && entry.level === label.level) {
+          entry.element.scrollIntoView({ behavior: 'instant', block: 'center' });
+          return;
+        }
+        // Never jump to a recycled heading. A remounted answer may still be rendering.
+        if (attempt === 0) return;
+      }
+      if (attempt === 0) {
+        const scroller = adapter.getTranscriptScroller(document) ?? document.scrollingElement;
+        if (!scroller) return;
+        scroller.scrollTo({ top: group.top, behavior: 'instant' });
+      }
+      await new Promise(resolve => setTimeout(resolve, 60));
+    }
   }
 
   return (
@@ -66,7 +130,10 @@ export function ConversationOutline({ adapter, href }: { adapter: PlatformAdapte
         className="fixed inset-[auto_20px_64px_auto] m-0 w-80 max-w-[calc(100vw-40px)] rounded-xl border border-slate-200 bg-white p-3 text-xs text-slate-900 shadow-xl"
         onToggle={event => {
           setOpen(event.newState === 'open');
-          if (event.newState === 'closed') setEntries([]);
+          if (event.newState === 'closed') {
+            navigation.current?.abort();
+            edge.current = 'bottom';
+          }
         }}>
         <div className="flex items-center justify-between gap-2">
           <strong>{t('outline')}</strong>
@@ -76,17 +143,21 @@ export function ConversationOutline({ adapter, href }: { adapter: PlatformAdapte
           </div>
         </div>
         {open && <>
-          <p className="my-2 text-slate-600">{t('outlineMounted')}</p>
-          {entries.length ? (
-            <ul className="max-h-[min(50dvh,22rem)] list-none space-y-0.5 overflow-y-auto overscroll-contain">
-              {entries.map(entry => (
-                <li key={itemId(entry.element)} style={{ paddingInlineStart: entry.level ? `${Math.min(entry.level, 4) * 0.65}rem` : undefined }}>
-                  <button type="button" onClick={() => jumpToEntry(entry)} title={entry.text}
+          <p className="my-2 text-slate-600" role="status">{t(hint)}</p>
+          {groups.length ? (
+            <ul ref={list} onScroll={event => {
+              const el = event.currentTarget;
+              if (edge.current === 'bottom' && el.scrollTop + el.clientHeight < el.scrollHeight - 1) edge.current = undefined;
+              if (edge.current === 'top' && el.scrollTop > 1) edge.current = undefined;
+            }} className="max-h-[min(50dvh,22rem)] list-none space-y-0.5 overflow-y-auto overscroll-contain">
+              {groups.map(group => group.entries.map((entry, index) => (
+                <li key={`${group.key}:${index}`} style={{ paddingInlineStart: entry.level ? `${Math.min(entry.level, 4) * 0.65}rem` : undefined }}>
+                  <button type="button" onClick={() => jumpToEntry(group, index)} title={entry.text}
                     className={`block w-full break-words rounded-md px-2 py-1.5 text-start hover:bg-indigo-50 ${entry.level ? 'text-slate-700' : 'font-semibold'}`}>
                     <span className="line-clamp-2">{entry.text}</span>
                   </button>
                 </li>
-              ))}
+              )))}
             </ul>
           ) : <p>{t('outlineEmpty')}</p>}
         </>}

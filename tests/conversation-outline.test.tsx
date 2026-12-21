@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ConversationOutline } from '../components/ConversationOutline';
 import { chatgptAdapter } from '../utils/adapters/chatgpt';
@@ -20,12 +20,152 @@ const fixture = (html: string) => new DOMParser().parseFromString(html, 'text/ht
 function stubScroll(element: Element, height = 500, viewport = 120) {
   const scrollTo = vi.fn();
   Object.defineProperties(element, {
-    scrollHeight: { value: height }, clientHeight: { value: viewport }, scrollTo: { value: scrollTo },
+    scrollHeight: { value: height, configurable: true }, clientHeight: { value: viewport }, scrollTo: { value: scrollTo },
   });
   return scrollTo;
 }
 
+function virtualChat(olderCount = 0) {
+  const main = document.createElement('main');
+  main.className = 'thread-scroll-container';
+  document.body.append(main);
+  const scrollTo = stubScroll(main, 1500, 500);
+  const center = vi.fn();
+  const renderWindow = () => {
+    if (main.scrollTop === 0 && olderCount) {
+      Object.defineProperty(main, 'scrollHeight', { value: main.scrollHeight + olderCount * 500 });
+      olderCount = 0;
+    }
+    const index = olderCount + Math.floor(main.scrollTop / 500);
+    main.innerHTML = `<div data-virtualized-turn><div data-turn-key="turn-${index}">
+      <div data-turn="user">Question ${index}</div>
+      <div data-turn="assistant"><h2>Summary</h2></div>
+    </div></div>`;
+    main.querySelector('h2')!.scrollIntoView = () => center(index);
+  };
+  main.addEventListener('scroll', renderWindow);
+  scrollTo.mockImplementation(({ top }) => {
+    main.scrollTop = top;
+    renderWindow();
+  });
+  main.scrollTop = 1000;
+  renderWindow();
+  const view = render(<ConversationOutline adapter={chatgptAdapter} href={window.location.href} />);
+  const panel = screen.getByRole('navigation', { name: 'Outline' });
+  const toggle = (newState: string) => fireEvent(panel, Object.assign(new Event('toggle'), { newState }));
+  toggle('open');
+  return {
+    main, center, toggle, scrollTo,
+    labels: () => Array.from(panel.querySelectorAll('li'), item => item.textContent),
+    click: (name: string) => fireEvent.click(within(panel).getByRole('button', { name })),
+    cleanup: () => { view.unmount(); main.remove(); },
+  };
+}
+
 describe('mounted conversation outline', () => {
+  it('starts with the latest window, fills gaps on Top and retains navigable entries after Bottom and reopen', async () => {
+    vi.useFakeTimers();
+    const chat = virtualChat();
+    try {
+      expect(chat.labels()).toEqual(['Question 2', 'Summary']);
+      expect(chat.scrollTo).not.toHaveBeenCalled();
+      chat.click('Top');
+      await act(async () => vi.advanceTimersByTimeAsync(1500));
+      expect(chat.main.scrollTop).toBe(0);
+      const all = ['Question 0', 'Summary', 'Question 1', 'Summary', 'Question 2', 'Summary'];
+      expect(chat.labels()).toEqual(all);
+      chat.click('Bottom');
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(chat.main.scrollTop).toBe(1000);
+      expect(chat.labels()).toEqual(all);
+      chat.toggle('closed');
+      chat.toggle('open');
+      expect(chat.labels()).toEqual(all);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Summary' })[1]);
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(chat.center).toHaveBeenCalledWith(1);
+      expect(chat.labels()).toEqual(all);
+    } finally {
+      chat.cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('fills a prepended virtual page and adjusts cached jump positions', async () => {
+    vi.useFakeTimers();
+    const chat = virtualChat(3);
+    try {
+      chat.click('Top');
+      await act(async () => vi.advanceTimersByTimeAsync(2000));
+      expect(chat.labels().filter(text => text !== 'Summary')).toEqual([
+        'Question 0', 'Question 1', 'Question 2', 'Question 3', 'Question 4', 'Question 5',
+      ]);
+      chat.click('Question 4');
+      expect(Math.floor(chat.main.scrollTop / 500)).toBe(4);
+    } finally {
+      chat.cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('caches manually visited windows, updates headings in place and stops walking when Bottom is clicked', async () => {
+    vi.useFakeTimers();
+    const chat = virtualChat();
+    try {
+      chat.scrollTo({ top: 500 });
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      chat.main.querySelector('h2')!.textContent = 'Edited';
+      await act(async () => vi.advanceTimersByTimeAsync(300));
+      expect(chat.labels()).toEqual(['Question 1', 'Edited', 'Question 2', 'Summary']);
+      chat.click('Top');
+      await act(async () => vi.advanceTimersByTimeAsync(50));
+      chat.click('Bottom');
+      await act(async () => vi.advanceTimersByTimeAsync(1500));
+      expect(chat.main.scrollTop).toBe(1000);
+      expect(chat.labels()).not.toContain('Question 0');
+    } finally {
+      chat.cleanup();
+      vi.useRealTimers();
+    }
+  });
+
+  it('loads older Gemini pages on Top and leaves the reverse scroller at the oldest message', async () => {
+    vi.useFakeTimers();
+    const main = document.createElement('infinite-scroller');
+    main.className = 'chat-history';
+    main.style.flexDirection = 'column-reverse';
+    document.body.append(main);
+    const prepend = (name: string) => {
+      main.insertAdjacentHTML('afterbegin', `<user-query>${name}</user-query>`);
+    };
+    prepend('Newest');
+    Object.defineProperties(main, {
+      scrollHeight: { get: () => main.childElementCount * 400 },
+      clientHeight: { value: 300 },
+      scrollTo: { value: ({ top }: ScrollToOptions) => { main.scrollTop = top!; } },
+    });
+    main.addEventListener('scroll', () => {
+      if (main.scrollTop === -100) prepend('Middle');
+      if (main.scrollTop === -500) prepend('Oldest');
+    });
+    const view = render(<ConversationOutline adapter={geminiAdapter} href={window.location.href} />);
+    try {
+      const panel = screen.getByRole('navigation', { name: 'Outline' });
+      fireEvent(panel, Object.assign(new Event('toggle'), { newState: 'open' }));
+      expect(main.scrollTop).toBe(0);
+      fireEvent.click(within(panel).getByRole('button', { name: 'Top' }));
+      await act(async () => vi.advanceTimersByTimeAsync(3200));
+      expect(main.scrollTop).toBe(-900);
+      fireEvent.click(within(panel).getByRole('button', { name: 'Bottom' }));
+      expect(main.scrollTop).toBe(0);
+      expect(Array.from(panel.querySelectorAll('li'), el => el.textContent)).toEqual(['Oldest', 'Middle', 'Newest']);
+    } finally {
+      view.unmount();
+      main.remove();
+      vi.useRealTimers();
+    }
+  });
+
   it('reads ChatGPT prompts and answer headings in DOM order, including an isolated mounted answer', () => {
     const entries = chatgptAdapter.getMountedOutline(fixture(transcript));
     expect(entries.map(({ text, level }) => [text, level])).toEqual([

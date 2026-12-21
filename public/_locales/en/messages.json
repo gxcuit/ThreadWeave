@@ -26,7 +26,13 @@
     "message": "Bottom"
   },
   "outlineMounted": {
-    "message": "Only questions and headings currently loaded on this page are listed."
+    "message": "Top loads earlier questions and headings. Bottom keeps them in the outline."
+  },
+  "outlineLoading": {
+    "message": "Loading earlier questions and headings…"
+  },
+  "outlinePartial": {
+    "message": "Some entries may be missing. Choose Top to try again."
   },
   "outlineEmpty": {
     "message": "No loaded questions or headings."

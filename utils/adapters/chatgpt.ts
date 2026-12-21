@@ -5,7 +5,7 @@ import { readAnswerBlocks } from './html-to-blocks';
 
 import type { PlatformAdapter } from './types';
 import { conversationKey } from './sites';
-import { findTranscriptScroller, readMountedOutline } from './outline';
+import { findTranscriptScroller, readMountedOutline, scrollTranscriptToEdge } from './outline';
 import { t } from '../i18n';
 
 const TRANSCRIPT_SCROLLER = '[data-app-action-timeline-scroll], .thread-scroll-container, [role="region"][aria-label="Conversation"]';
@@ -672,8 +672,9 @@ function sleepMs(ms: number): Promise<void> {
 async function waitViewportTurnsHydrated(
   scroller: HTMLElement,
   doc: Document,
-  maxWaitMs = 750
-): Promise<void> {
+  maxWaitMs = 750,
+  ready = isTurnElementHydrated
+): Promise<boolean> {
   const start = Date.now();
   const win = doc.defaultView;
   const bounds = scroller.getBoundingClientRect();
@@ -686,11 +687,10 @@ async function waitViewportTurnsHydrated(
       return (r.width > 0 || r.height > 0) && r.bottom > bounds.top - 100 && r.top < bottom + 100;
     });
     const targets = visible.length > 0 ? visible : turnEls.slice(0, 1);
-    if (targets.length > 0 && targets.every(isTurnElementHydrated)) {
-      return;
-    }
+    if (targets.length > 0 && targets.every(ready)) return true;
     await sleepMs(35);
   }
+  return false;
 }
 
 function extractTurnFromTurnKeyElement(
@@ -713,7 +713,65 @@ export const chatgptAdapter: PlatformAdapter = {
     const scope = this.getTranscriptScroller(doc) ??
       doc.querySelector('[data-rail-chat-transcript="true"], [aria-label="Conversation"], #thread, main') ?? doc;
     return readMountedOutline(scope, `${USER_NODE_SELECTOR}, [data-turn="user"]`,
-      `${ASSISTANT_NODE_SELECTOR}, [data-turn="assistant"], [data-turn="agent"], [data-turn="model"]`, MARKDOWN_ROOT_SELECTOR);
+      `${ASSISTANT_NODE_SELECTOR}, [data-turn="assistant"], [data-turn="agent"], [data-turn="model"]`, MARKDOWN_ROOT_SELECTOR,
+      node => node.closest('[data-turn-key]')?.getAttribute('data-turn-key') ||
+        node.closest('[data-message-id]')?.getAttribute('data-message-id') || undefined);
+  },
+
+  async loadOutlineToTop(scroller, visit, signal) {
+    if (!scroller.clientHeight || !scroller.querySelector('[data-virtualized-turn]')) {
+      scrollTranscriptToEdge(scroller, 'top');
+      return true;
+    }
+
+    // Start at the newest window even if Top was requested halfway through a chat.
+    // Walk backwards so the last viewport is the one the user asked for.
+    const href = scroller.ownerDocument.defaultView?.location.href;
+    const active = () => !signal.aborted && scroller.isConnected &&
+      scroller.ownerDocument.defaultView?.location.href === href;
+    let next = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    let quietSince = Date.now();
+    const deadline = quietSince + 60_000;
+    let firstKey: string | null = null;
+    let complete = true;
+    while (active() && Date.now() < deadline) {
+      const height = scroller.scrollHeight;
+      scroller.scrollTop = next;
+      scroller.dispatchEvent(new Event('scroll'));
+      await sleepMs(next === 0 ? 100 : 45);
+      if (!active()) return false;
+      if (scroller.querySelector('[data-turn-key]')) {
+        const ready = await waitViewportTurnsHydrated(scroller, scroller.ownerDocument, 450, turn =>
+          signal.aborted || !!turn.textContent?.trim());
+        if (!ready) complete = false;
+        if (!active()) return false;
+      }
+      const prepended = next === 0 ? Math.max(0, scroller.scrollHeight - height) : 0;
+      visit(prepended);
+
+      const first = scroller.querySelector('[data-virtualized-turn]');
+      const key = first?.querySelector('[data-turn-key]')?.getAttribute('data-turn-key') ?? null;
+      // A history page can be prepended without the site anchoring scrollTop.
+      // Start at the join so the middle of that page isn't skipped.
+      if (prepended > scroller.clientHeight) {
+        next = prepended;
+        quietSince = Date.now();
+        continue;
+      }
+      if (next === 0 && scroller.scrollTop <= 1 && first && key === firstKey &&
+          !scroller.querySelector('[aria-busy="true"]')) {
+        if (Date.now() - quietSince >= 500) return complete;
+      } else {
+        quietSince = Date.now();
+        firstKey = key;
+      }
+      // Skip already mounted overscan, leaving a quarter viewport of overlap.
+      const offset = first?.textContent?.trim() ? first.getBoundingClientRect().top - scroller.getBoundingClientRect().top : 0;
+      const step = Math.max(1, scroller.clientHeight * 0.75, -offset - scroller.clientHeight * 0.25);
+      next = Math.max(0, scroller.scrollTop - step);
+    }
+    if (active()) scrollTranscriptToEdge(scroller, 'top');
+    return false;
   },
 
   getConversationKey(url, doc) { return conversationKey('chatgpt', url, doc); },

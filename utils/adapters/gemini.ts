@@ -3,7 +3,7 @@ import type { ContentBlock, ConversationTurn } from '../core/models';
 import { findBestMatchingBlock } from '../core/text-fingerprint';
 import type { PlatformAdapter } from './types';
 import { conversationKey } from './sites';
-import { findTranscriptScroller, readMountedOutline } from './outline';
+import { findTranscriptScroller, readMountedOutline, scrollTranscriptToEdge } from './outline';
 import { t } from '../i18n';
 import { readAnswerBlocks } from './html-to-blocks';
 
@@ -135,6 +135,49 @@ function buildGeminiTurn(pair: ReturnType<typeof collectGeminiPairs>[number], id
 // We still read the current DOM, including newly appended/edited answers.
 const loadedPrefix = new WeakMap<HTMLElement, { first: Element; href?: string; checked: number }>();
 
+async function loadOlderQueries(scroller: HTMLElement, onProgress?: (count: number) => void, signal?: AbortSignal) {
+  const doc = scroller.ownerDocument;
+  const reverse = doc.defaultView?.getComputedStyle(scroller).flexDirection === 'column-reverse';
+  const href = doc.defaultView?.location.href;
+  const queries = scroller.getElementsByTagName('user-query');
+  const previous = loadedPrefix.get(scroller);
+  const loading = () => !!scroller.querySelector('[aria-busy="true"]') ||
+    Array.from(scroller.querySelectorAll('[role="progressbar"], [data-test-id="loading-history-spinner"], [data-test-id="loading-content-spinner"]'))
+      .some(el => el.getClientRects().length > 0);
+  if (previous && previous.href === href && previous.first === queries[0] &&
+      Date.now() - previous.checked < 30_000 && !loading()) return true;
+
+  let first = queries[0];
+  let count = queries.length;
+  let height = scroller.scrollHeight;
+  let quietSince = Date.now();
+  const deadline = quietSince + 45_000;
+  const triggerPage = () => {
+    scroller.scrollTop = reverse ? scroller.clientHeight - scroller.scrollHeight : 0;
+    scroller.dispatchEvent(new Event('scroll'));
+  };
+  onProgress?.(count);
+  triggerPage();
+  while (Date.now() < deadline) {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    if (signal?.aborted || !scroller.isConnected || href !== doc.defaultView?.location.href) return false;
+    if (queries[0] !== first || queries.length !== count || scroller.scrollHeight !== height) {
+      if (queries.length !== count) onProgress?.(queries.length);
+      first = queries[0];
+      count = queries.length;
+      height = scroller.scrollHeight;
+      quietSince = Date.now();
+      triggerPage();
+    } else if (loading()) {
+      quietSince = Date.now();
+    } else if (Date.now() - quietSince >= 2400) {
+      if (first) loadedPrefix.set(scroller, { first, href, checked: Date.now() });
+      return true;
+    }
+  }
+  return false;
+}
+
 export const geminiAdapter: PlatformAdapter = {
   id: 'gemini',
   label: 'Google Gemini',
@@ -144,7 +187,17 @@ export const geminiAdapter: PlatformAdapter = {
   getMountedOutline(doc) {
     const scope = this.getTranscriptScroller(doc) ?? doc.querySelector('main') ?? doc;
     return readMountedOutline(scope, 'user-query, .user-query-container, .query-text',
-      'message-content, .model-response-text, model-response');
+      'message-content, .model-response-text, model-response', undefined,
+      node => node.closest('.conversation-container, conversation-container, [data-test-id="conversation-turn"]')?.id || undefined);
+  },
+
+  async loadOutlineToTop(scroller, visit, signal) {
+    const href = scroller.ownerDocument.defaultView?.location.href;
+    const complete = await loadOlderQueries(scroller, undefined, signal);
+    if (signal.aborted || !scroller.isConnected || scroller.ownerDocument.defaultView?.location.href !== href) return false;
+    scrollTranscriptToEdge(scroller, 'top');
+    visit();
+    return complete;
   },
 
   getConversationKey(url, doc) { return conversationKey('gemini', url, doc); },
@@ -181,44 +234,10 @@ export const geminiAdapter: PlatformAdapter = {
     const initialHeight = scroller.scrollHeight;
     const reverse = doc.defaultView?.getComputedStyle(scroller).flexDirection === 'column-reverse';
     const href = doc.defaultView?.location.href;
-    const queries = scroller.getElementsByTagName('user-query');
-    const previous = loadedPrefix.get(scroller);
-    const loading = () => !!scroller.querySelector('[aria-busy="true"]') ||
-      Array.from(scroller.querySelectorAll('[role="progressbar"], [data-test-id="loading-history-spinner"], [data-test-id="loading-content-spinner"]'))
-        .some(el => el.getClientRects().length > 0);
-    if (previous && previous.href === href && previous.first === queries[0] &&
-        Date.now() - previous.checked < 30_000 && !loading()) return this.extractTurns(doc);
-
-    let first = queries[0];
-    let count = queries.length;
-    let height = initialHeight;
-    let quietSince = Date.now();
-    const deadline = quietSince + 45_000;
-    const triggerPage = () => {
-      scroller.scrollTop = reverse ? scroller.clientHeight - scroller.scrollHeight : 0;
-      scroller.dispatchEvent(new Event('scroll'));
-    };
     try {
-      onProgress?.(count);
-      triggerPage();
-      while (Date.now() < deadline) {
-        await new Promise(resolve => setTimeout(resolve, 150));
-        if (!scroller.isConnected || href !== doc.defaultView?.location.href) return [];
-        if (queries[0] !== first || queries.length !== count || scroller.scrollHeight !== height) {
-          if (queries.length !== count) onProgress?.(queries.length);
-          first = queries[0];
-          count = queries.length;
-          height = scroller.scrollHeight;
-          quietSince = Date.now();
-          triggerPage();
-        } else if (loading()) {
-          quietSince = Date.now();
-        } else if (Date.now() - quietSince >= 2400) {
-          if (first) loadedPrefix.set(scroller, { first, href, checked: Date.now() });
-          break;
-        }
-      }
-      if (Date.now() >= deadline) onLimited?.();
+      const complete = await loadOlderQueries(scroller, onProgress);
+      if (!scroller.isConnected || href !== doc.defaultView?.location.href) return [];
+      if (!complete) onLimited?.();
       return this.extractTurns(doc);
     } finally {
       scroller.scrollTop = original + (reverse ? 0 : scroller.scrollHeight - initialHeight);

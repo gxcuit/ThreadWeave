@@ -16,7 +16,7 @@ A browser extension built for **ChatGPT** and **Google Gemini** long conversatio
 
 ### Previous: v0.3.0
 
-- The conversation outline jumps to loaded questions, answer headings, or either end of the chat without scanning the full thread.
+- The conversation outline remembers questions and answer headings as you browse. Choose **Top** to load earlier entries.
 - The curation studio docks beside the original chat (or below it on narrow screens) and shows individual turn details on demand.
 - Improved long-chat reading on ChatGPT and older-message loading on Gemini. The popup and in-page controls support English, Simplified Chinese, and Traditional Chinese.
 
@@ -28,7 +28,7 @@ The screenshots below use the built-in Playground's sample conversation. Some St
 
 ### Jump with the conversation outline
 
-Open **Outline** at the bottom right to jump to a loaded prompt or answer heading, or choose **Top** or **Bottom**. The outline updates as the site loads messages without scanning the entire conversation. Use **Curate and export** when you want to work with the full thread.
+Open **Outline** at the bottom right. It starts with the latest loaded questions and headings without moving the chat. Choose **Top** to load earlier entries, including those in the middle of a long chat. **Bottom** returns to the newest message without clearing the outline. Click any entry to jump back to it. Reloading the page or switching chats clears the outline.
 
 ![Conversation outline with Top and Bottom controls](./docs/screenshots/conversation-outline.png)
 

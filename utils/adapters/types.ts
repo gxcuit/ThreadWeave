@@ -6,6 +6,8 @@ export interface PlatformAdapter {
   readonly id: SiteId;
   readonly label: string;
   getMountedOutline(doc: Document): OutlineEntry[];
+  /** Visit older windows on explicit Top only. False means the walk was interrupted or incomplete. */
+  loadOutlineToTop?(scroller: HTMLElement, visit: (prependedHeight?: number) => void, signal: AbortSignal): Promise<boolean>;
   getTranscriptScroller(doc: Document): HTMLElement | null;
   getConversationKey(url: URL, doc: Document): string;
   getConversationTitle(doc: Document): string;

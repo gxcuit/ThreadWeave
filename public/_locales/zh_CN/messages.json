@@ -26,7 +26,13 @@
     "message": "底部"
   },
   "outlineMounted": {
-    "message": "仅显示当前页面已加载的提问和回答标题。"
+    "message": "点击「顶部」加载更早的提问和标题，回到底部后仍会保留。"
+  },
+  "outlineLoading": {
+    "message": "正在加载更早的提问和标题…"
+  },
+  "outlinePartial": {
+    "message": "大纲可能不完整。点击「顶部」重试。"
   },
   "outlineEmpty": {
     "message": "暂无已加载的提问或标题。"
