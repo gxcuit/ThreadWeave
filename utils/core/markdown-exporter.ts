@@ -101,8 +101,13 @@ function renderSingleMount(
   globalShowQuestion: boolean
 ): string {
   const showQuestion = globalShowQuestion && mount.includeQuestion;
-  const qSummary = summarizePromptOneLine(sourceTurn.cleanUserPrompt);
-  const answerBody = formatTurnBlocksBody(sourceTurn.assistantBlocks);
+  const question = sourceTurn.cleanUserPrompt.trim();
+  const qSummary = summarizePromptOneLine(question);
+  const answer = formatTurnBlocksBody(sourceTurn.assistantBlocks);
+  // A nested label is only a preview, just like a main-turn heading.
+  const answerBody = showQuestion && qSummary !== question
+    ? `${prefixBlockquoteLines(question)}\n\n${answer}`
+    : answer;
   const isCorrection = mount.mode === 'correction';
 
   if (style === 'details') {

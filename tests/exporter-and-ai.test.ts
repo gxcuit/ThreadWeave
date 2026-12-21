@@ -134,6 +134,24 @@ describe('Markdown Exporter & On-Demand AI Restructure Builder', () => {
     expect(mdDetails).toContain('   <summary>💡 追问：多架构镜像怎么构建？</summary>');
   });
 
+  it.each(['callout', 'blockquote', 'details'] as const)(
+    'keeps long mounted questions in full unless hidden (%s)', (style) => {
+      const doc = createSampleDoc();
+      doc.exportOptions.nestedStyle = style;
+      const question = 'x'.repeat(100) + '\n最后一个问题';
+      doc.turns[2].cleanUserPrompt = question;
+      const md = renderCuratedMarkdown(doc);
+      expect(md).toContain('x'.repeat(100));
+      expect(md).toContain('最后一个问题');
+
+      doc.mounts[0].includeQuestion = false;
+      expect(renderCuratedMarkdown(doc)).not.toContain('最后一个问题');
+      doc.mounts[0].includeQuestion = true;
+      doc.exportOptions.showMountedQuestion = false;
+      expect(renderCuratedMarkdown(doc)).not.toContain('最后一个问题');
+    }
+  );
+
   it.each(['curate-restructure', 'summary-note'] as const)(
     'applies the same correction and organization rules to direct and web prompts for %s',
     (preset) => {

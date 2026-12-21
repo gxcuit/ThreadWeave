@@ -188,7 +188,12 @@ function resolveAssistantElementsInContainer(
 ): Element[] {
   const explicitAssistant = findExplicitAssistantNodes(container);
   if (explicitAssistant.length > 0) {
-    return explicitAssistant;
+    // A response can be split across sibling markdown chunks. Keep their
+    // individual roots so extraction and selection see the same blocks.
+    return explicitAssistant.flatMap(el => {
+      const roots = findVisibleMarkdownRoots(el);
+      return roots.length > 1 ? roots : [el];
+    });
   }
 
   const subTurnAssistant = dedupeTopElements(
@@ -655,18 +660,128 @@ export function clearChatGPTVirtualizedCache(): void {
 }
 
 function isTurnElementHydrated(turnEl: Element): boolean {
-  if (!hasExplicitAssistantSignal(turnEl)) return Boolean(turnEl.textContent?.trim());
-  const roots = findVisibleMarkdownRoots(turnEl);
-  return (
-    roots.length > 0 &&
-    roots.some(
-      (r) => r.children.length > 0 && hasMeaningfulAssistantContent(r)
-    )
-  );
+  return findVisibleMarkdownRoots(turnEl).some(hasMeaningfulAssistantContent);
 }
 
 function sleepMs(ms: number): Promise<void> {
   return new Promise((resolve) => globalThis.setTimeout(resolve, ms));
+}
+
+// The history spinner lives above the virtual list. It can remain present for
+// several seconds with scrollTop=0, a stable first key and no aria-busy flag.
+function historyPending(scroller: HTMLElement): boolean {
+  const indicators = scroller.querySelectorAll('[role="status"] [data-loading-indicator], [aria-busy="true"]');
+  return Array.from(indicators).some(el => !el.closest('[data-virtualized-turn], [data-turn-key]'));
+}
+
+function moreBelow(scroller: HTMLElement): boolean {
+  return !!scroller.querySelector('[data-virtualized-turns-below="true"]');
+}
+
+function virtualWindow(scroller: HTMLElement) {
+  return Array.from(scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]'), shell => {
+    const element = shell.querySelector('[data-turn-key]');
+    return { shell, element, key: element?.getAttribute('data-turn-key') };
+  });
+}
+
+function windowMargin(scroller: HTMLElement): number {
+  const list = scroller.querySelector('[data-virtualized-turn]')?.parentElement;
+  return list && list !== scroller ? Number.parseFloat(list.style.marginTop) || 0 : 0;
+}
+
+function scrollToOffset(scroller: HTMLElement, top: number) {
+  scroller.scrollTop = top;
+  scroller.dispatchEvent(new Event('scroll'));
+}
+
+async function loadHistoryStart(scroller: HTMLElement, active: () => boolean): Promise<boolean> {
+  const deadline = Date.now() + 60_000;
+  let stalledAt = Date.now();
+  let firstKey: string | null = null;
+  let quietSince = Date.now();
+  while (active() && Date.now() < deadline) {
+    scrollToOffset(scroller, 0);
+    await sleepMs(90);
+    const key = scroller.querySelector('[data-turn-key]')?.getAttribute('data-turn-key') ?? null;
+    if (key && key !== firstKey) stalledAt = Date.now();
+    if (Date.now() - stalledAt >= 15_000) return false;
+    if (!key || key !== firstKey || scroller.scrollTop > 5 || windowMargin(scroller) > 5 ||
+        historyPending(scroller)) {
+      quietSince = Date.now();
+      firstKey = key;
+    } else if (Date.now() - quietSince >= 450) {
+      return true;
+    }
+  }
+  return false;
+}
+
+// A newly mounted answer can already contain valid markdown while later
+// chunks are still rendering. Re-query after each wait: ChatGPT recycles shells.
+async function settledWindow(
+  scroller: HTMLElement,
+  active: () => boolean,
+  deadline: number,
+  targetKey?: string
+) {
+  let previous = new Map<string, number>();
+  while (true) {
+    const lengths = new Map<string, number>();
+    const bounds = scroller.getBoundingClientRect();
+    const items = virtualWindow(scroller).map(item => {
+      const { key, element, shell } = item;
+      const rect = shell.getBoundingClientRect();
+      const visible = !bounds.height || (rect.bottom > bounds.top && rect.top < bounds.bottom);
+      const length = element?.textContent?.length ?? 0;
+      if (key) lengths.set(key, length);
+      const stable = !!(key && element && previous.get(key) === length && isTurnElementHydrated(element));
+      return { ...item, visible, stable, length };
+    });
+    const ready = targetKey
+      ? items.some(item => item.key === targetKey && item.stable)
+      : items.some(item => item.visible) && items.every(item => !item.visible || item.stable);
+    if (ready || !active() || Date.now() >= deadline) return items;
+    previous = lengths;
+    await sleepMs(120);
+  }
+}
+
+// The mounted DOM may fit the viewport even while ChatGPT is fetching older
+// pages. Reuse a cached prefix only if its entire remaining suffix matches.
+async function readCompleteWindow(
+  scroller: HTMLElement,
+  active: () => boolean,
+  convKey: string,
+  extract: (el: Element) => ConversationTurn | null,
+): Promise<ConversationTurn[] | null> {
+  const cached = virtualizedSessionCache.get(convKey);
+  if ((!cached && windowMargin(scroller) > 5) || historyPending(scroller) || moreBelow(scroller)) return null;
+  const items = await settledWindow(scroller, active, Date.now() + 900);
+  if (!active() || !items.length || historyPending(scroller) || moreBelow(scroller)) return null;
+  const span = items.reduce((sum, { shell }) => sum + shell.offsetHeight + 12, 0);
+  const margin = windowMargin(scroller);
+  if (scroller.scrollHeight - margin - span > 180) return null;
+
+  const mounted = new Map<string, ConversationTurn>();
+  for (const { element, key, stable } of items) {
+    if (!stable || !element || !key || mounted.has(key)) return null;
+    const turn = extract(element);
+    if (!turn) return null;
+    mounted.set(key, turn);
+  }
+  const keys = [...mounted.keys()];
+  if (margin <= 5) {
+    virtualizedSessionCache.clear();
+    virtualizedSessionCache.set(convKey, { orderedKeys: keys, turnsByKey: mounted });
+    return reindexTurns([...mounted.values()]);
+  }
+  if (!cached) return null;
+  const overlap = cached.orderedKeys.indexOf(keys[0]);
+  if (overlap < 0 || !cached.orderedKeys.slice(overlap).every((key, i) => key === keys[i])) return null;
+  cached.orderedKeys = [...cached.orderedKeys.slice(0, overlap), ...keys];
+  for (const [key, turn] of mounted) cached.turnsByKey.set(key, turn);
+  return reindexTurns(cached.orderedKeys.map(key => cached.turnsByKey.get(key)!));
 }
 
 async function waitViewportTurnsHydrated(
@@ -799,239 +914,153 @@ export const chatgptAdapter: PlatformAdapter = {
     onLimited?: () => void
   ): Promise<ConversationTurn[]> {
     const scroller = this.getTranscriptScroller(doc);
-    const initialVtEls = scroller
-      ? Array.from(scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]'))
-      : [];
-
-    if (!scroller || initialVtEls.length === 0) {
+    if (!scroller || !scroller.querySelector('[data-virtualized-turn]')) {
+      if (scroller && historyPending(scroller)) onLimited?.();
       return this.extractTurns(doc);
     }
 
-    const urlStr = doc.defaultView?.location?.href || 'https://chatgpt.com/';
-    const convKey = this.getConversationKey(new URL(urlStr), doc);
+    const urlStr = doc.defaultView?.location.href;
+    const active = () => scroller.isConnected && doc.defaultView?.location.href === urlStr;
+    const convKey = this.getConversationKey(new URL(urlStr || 'https://chatgpt.com/'), doc);
+    const extract = (el: Element) => extractTurnFromTurnKeyElement(el, node => this.getContentRoot(node));
+    const complete = await readCompleteWindow(scroller, active, convKey, extract);
+    if (!active()) return [];
+    if (complete) return complete;
 
-    const getMarginTop = (vtList: HTMLElement[]): number => {
-      const p = vtList[0]?.parentElement;
-      if (!p || p === scroller) return 0;
-      return Number.parseFloat(p.style.marginTop || '0') || 0;
-    };
-
-    const initialMarginTop = getMarginTop(initialVtEls);
-    const initialSpan = initialVtEls.reduce(
-      (sum, v) => sum + v.offsetHeight + 12,
-      0
-    );
-    const initialAllHydrated = initialVtEls.every((vt) => {
-      const tk = vt.querySelector('[data-turn-key]');
-      return !!tk && isTurnElementHydrated(tk);
-    });
-
-    // 快速通道 1：所有虚拟项均已挂载在 DOM 中且无顶部/底部折叠缺口
-    if (
-      initialMarginTop <= 5 &&
-      scroller.scrollHeight - (initialMarginTop + initialSpan) <= 180 &&
-      initialAllHydrated
-    ) {
-      const turns = this.extractTurns(doc);
-      const keys = initialVtEls
-        .map((vt) => vt.querySelector('[data-turn-key]')?.getAttribute('data-turn-key'))
-        .filter((k): k is string => Boolean(k));
-      if (keys.length === turns.length && keys.length > 0) {
-        const map = new Map<string, ConversationTurn>();
-        keys.forEach((k, i) => map.set(k, turns[i]));
-        virtualizedSessionCache.clear();
-        virtualizedSessionCache.set(convKey, { orderedKeys: keys, turnsByKey: map });
-      }
-      return turns;
-    }
-
-    // 快速通道 2：当前会话已完成过全量扫描，且当前底部挂载轮次与历史缓存连续衔接
-    const cached = virtualizedSessionCache.get(convKey);
-    if (
-      cached &&
-      cached.orderedKeys.length > 0 &&
-      scroller.scrollHeight - (initialMarginTop + initialSpan) <= 180 &&
-      initialAllHydrated
-    ) {
-      const mountedEntries: Array<{ key: string; turn: ConversationTurn }> = [];
-      for (const vt of initialVtEls) {
-        const tkEl = vt.querySelector('[data-turn-key]');
-        const key = tkEl?.getAttribute('data-turn-key');
-        if (!tkEl || !key) continue;
-        const t = extractTurnFromTurnKeyElement(tkEl, (el) =>
-          this.getContentRoot(el)
-        );
-        if (t) mountedEntries.push({ key, turn: t });
-      }
-      if (mountedEntries.length > 0) {
-        const firstMountedKey = mountedEntries[0].key;
-        const overlapIdx = cached.orderedKeys.indexOf(firstMountedKey);
-        if (overlapIdx >= 0) {
-          const nextKeys = [
-            ...cached.orderedKeys.slice(0, overlapIdx),
-            ...mountedEntries.map((e) => e.key),
-          ];
-          for (const entry of mountedEntries) {
-            cached.turnsByKey.set(entry.key, entry.turn);
-          }
-          cached.orderedKeys = Array.from(new Set(nextKeys));
-          const assembled = cached.orderedKeys
-            .map((k) => cached.turnsByKey.get(k))
-            .filter((t): t is ConversationTurn => Boolean(t));
-          if (assembled.length > 0) {
-            return reindexTurns(assembled);
-          }
-        }
-      }
-    }
-
-    // Walk the virtual window in reading order. Do not force the app to render
-    // a 600,000px viewport or fire resize events across the entire host page.
     const origScrollTop = scroller.scrollTop;
-    const atBottomInitially =
-      scroller.scrollHeight - (scroller.scrollTop + scroller.clientHeight) <= 250;
+    const atBottomInitially = scroller.scrollHeight - origScrollTop - scroller.clientHeight <= 250;
+    const initial = virtualWindow(scroller);
+    const lastKey = atBottomInitially && !moreBelow(scroller) ? initial.at(-1)?.key : null;
     const prevCss = scroller.style.cssText;
-
-    const orderedKeys: string[] = [];
+    // Reserve the DOM order before parsing. A placeholder may only yield its
+    // answer on the retry pass, after later turns have already been parsed.
+    const positions = new Map<string, number>();
     const turnsByKey = new Map<string, ConversationTurn>();
-
+    let reachedStart = false;
     let reachedEnd = false;
     let missingTurn = false;
-    const unresolved = new Set<string>();
+    let restoreTop = origScrollTop;
+    const viewportTop = scroller.getBoundingClientRect().top;
+    const anchor = initial.find(({ shell }) => shell.getBoundingClientRect().bottom > viewportTop);
+    const anchorTop = anchor?.shell.getBoundingClientRect().top;
+    const capturedLengths = new Map<string, number>();
+
     try {
       scroller.style.overflowAnchor = 'none';
       scroller.style.scrollBehavior = 'auto';
-
-      // 阶段 1：置顶触发所有前序历史分页块加载直至首轮 key 稳定
-      let lastFirstKey: string | null = null;
-      let sameFirstKeyTicks = 0;
-      for (let p = 0; p < 25; p++) {
-        if (!scroller.isConnected || (doc.defaultView && doc.defaultView.location.href !== urlStr)) return [];
-        scroller.scrollTop = 0;
-        scroller.dispatchEvent(new Event('scroll'));
-        await sleepMs(90);
-        const firstKey =
-          scroller
-            .querySelector('[data-turn-key]')
-            ?.getAttribute('data-turn-key') ?? null;
-        const vtNow = Array.from(
-          scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]')
-        );
-        if (
-          firstKey &&
-          firstKey === lastFirstKey &&
-          getMarginTop(vtNow) <= 5 &&
-          scroller.scrollTop <= 5
-        ) {
-          sameFirstKeyTicks++;
-          if (sameFirstKeyTicks >= 4 && !scroller.querySelector('[aria-busy="true"]')) break;
-        } else {
-          sameFirstKeyTicks = 0;
-          lastFirstKey = firstKey;
-        }
-      }
-
+      reachedStart = await loadHistoryStart(scroller, active);
       const deadline = Date.now() + 60_000;
       let lastReported = 0;
-      while (Date.now() < deadline) {
-        if (!scroller.isConnected || (doc.defaultView && doc.defaultView.location.href !== urlStr)) return [];
-        await waitViewportTurnsHydrated(scroller, doc, 750);
-        if (!scroller.isConnected || (doc.defaultView && doc.defaultView.location.href !== urlStr)) return [];
-        const vtList = Array.from(
-          scroller.querySelectorAll<HTMLElement>('[data-virtualized-turn]')
-        );
-        const marginTop = getMarginTop(vtList);
-        let runningOffset = marginTop;
-        let continuousHydratedBottom = marginTop;
-        let lastHydrated: HTMLElement | undefined;
-        let brokeChain = false;
-        const scrollerBounds = scroller.getBoundingClientRect();
-
-        for (const vt of vtList) {
-          const h = vt.offsetHeight;
-          const tkEl = vt.querySelector('[data-turn-key]');
-          const key = tkEl?.getAttribute('data-turn-key');
-          const hydrated = tkEl ? isTurnElementHydrated(tkEl) : false;
-
-          if (tkEl && key && (hydrated || turnsByKey.has(key))) {
-            if (!turnsByKey.has(key)) {
-              const turn = extractTurnFromTurnKeyElement(tkEl, (el) => this.getContentRoot(el));
-              if (turn) {
-                orderedKeys.push(key);
-                turnsByKey.set(key, turn);
-              }
-            }
-            unresolved.delete(key);
-            if (!brokeChain) {
-              continuousHydratedBottom = runningOffset + h;
-              lastHydrated = vt;
-            }
-          } else {
-            const rect = vt.getBoundingClientRect();
-            if (key && (scrollerBounds.height === 0 || (rect.bottom > scrollerBounds.top && rect.top < scrollerBounds.bottom))) {
-              unresolved.add(key);
-            } else if (!key && rect.bottom > scrollerBounds.top && rect.top < scrollerBounds.bottom) {
-              missingTurn = true;
-            }
-            brokeChain = true;
+      let bottomSince = 0;
+      let previousBottom = 0;
+      let retriedGap = false;
+      while (active() && Date.now() < deadline) {
+        const items = await settledWindow(scroller, active, Math.min(deadline, Date.now() + 900));
+        if (!active()) return [];
+        const bounds = scroller.getBoundingClientRect();
+        const from = scroller.scrollTop;
+        // Height corrections can shift the scroll position by several screens.
+        // If even the overscan no longer overlaps, revisit the join before
+        // recording later keys. Allow for the normal gap between shells.
+        const first = items[0]?.shell.getBoundingClientRect();
+        if (previousBottom && first?.height && from + first.top - bounds.top > previousBottom + 24 &&
+            !items.some(({ key }) => key && positions.has(key))) {
+          if (!retriedGap) {
+            retriedGap = true;
+            scrollToOffset(scroller, previousBottom);
+            await sleepMs(60);
+            continue;
           }
-          runningOffset += h + 12;
+          missingTurn = true;
+        }
+        retriedGap = false;
+        const last = items.at(-1)?.shell.getBoundingClientRect();
+        previousBottom = last?.height ? from + last.bottom - bounds.top : 0;
+        let covered = from;
+        let continuous = true;
+        for (const { shell, element, key, visible, stable, length } of items) {
+          const rect = shell.getBoundingClientRect();
+          if (!key || !element) {
+            if (visible) missingTurn = true;
+            continuous = false;
+            continue;
+          }
+          if (key === anchor?.key && anchorTop !== undefined) restoreTop = from + rect.top - anchorTop;
+          if (!positions.has(key)) {
+            positions.set(key, rect.height ? Math.max(0, from + rect.top - bounds.top) : from);
+          }
+          if (stable && length > (capturedLengths.get(key) ?? -1)) {
+            const turn = extract(element);
+            if (turn) {
+              turnsByKey.set(key, turn);
+              capturedLengths.set(key, length);
+            }
+          }
+          if (!turnsByKey.has(key)) continuous = false;
+          if (continuous && bounds.height) covered = from + rect.bottom - bounds.top;
         }
 
-        const maxScrollTop = Math.max(
-          0,
-          scroller.scrollHeight - scroller.clientHeight
-        );
         if (turnsByKey.size !== lastReported) {
           lastReported = turnsByKey.size;
           onProgress?.(lastReported);
         }
-        if (scroller.scrollTop >= maxScrollTop - 1) {
-          reachedEnd = vtList.length > 0;
-          break;
+        const max = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+        if (from >= max - 1) {
+          if (items.length && !moreBelow(scroller) && (!lastKey || positions.has(lastKey))) {
+            reachedEnd = true;
+            break;
+          }
+          // A transient bottom while the list remeasures is not the end.
+          bottomSince ||= Date.now();
+          if (Date.now() - bottomSince > 1800) break;
+          await sleepMs(90);
+          continue;
         }
-
-        // Overlap even on small viewports; a minimum of hundreds of
-        // pixels could skip turns entirely on narrow/short windows.
+        bottomSince = 0;
+        // Skip only contiguous parsed overscan; keep a quarter viewport of overlap.
         const step = Math.max(1, scroller.clientHeight * 0.75);
-        const from = scroller.scrollTop;
-        // Overscan already visited beyond the viewport can be skipped using its actual
-        // measured position. With no trustworthy geometry use overlapping steps.
-        const lastBottom = lastHydrated?.getBoundingClientRect().bottom;
-        const covered = !brokeChain && scrollerBounds.height > 0 && lastBottom !== undefined
-          ? from + lastBottom - scrollerBounds.top - scroller.clientHeight * 0.25
-          : from;
-        const desired = brokeChain ? Math.min(from + step, continuousHydratedBottom - 80) : Math.max(from + step, covered);
-        const next = Math.min(maxScrollTop, desired > from + 1 ? desired : from + step);
-        if (vtList.length === 0) missingTurn = true;
-        scroller.scrollTop = next;
+        const next = Math.max(from + step, covered - scroller.clientHeight * 0.25);
+        if (!items.length) missingTurn = true;
+        scrollToOffset(scroller, Math.min(max, next));
         if (scroller.scrollTop === from) break;
-        scroller.dispatchEvent(new Event('scroll'));
         await sleepMs(35);
+      }
+
+      // Unlike a persistent shell list, offscreen keys disappear here. Seek
+      // back to their measured offsets and verify identity before accepting.
+      for (const [key, top] of positions) {
+        if (!active() || Date.now() >= deadline) break;
+        if (turnsByKey.has(key)) continue;
+        scrollToOffset(scroller, top);
+        await sleepMs(60);
+        const items = await settledWindow(scroller, active, Math.min(deadline, Date.now() + 1800), key);
+        const target = items.find(item => item.key === key && item.stable)?.element;
+        if (!active()) return [];
+        if (!target) continue;
+        const turn = extract(target);
+        if (turn) {
+          turnsByKey.set(key, turn);
+          onProgress?.(turnsByKey.size);
+        }
       }
     } finally {
       scroller.style.cssText = prevCss;
-      scroller.scrollTop = atBottomInitially
+      if (active()) scrollToOffset(scroller, atBottomInitially
         ? Math.max(0, scroller.scrollHeight - scroller.clientHeight)
-        : origScrollTop;
-      scroller.dispatchEvent(new Event('scroll'));
+        : restoreTop);
     }
 
-    if (doc.defaultView && doc.defaultView.location.href !== urlStr) return [];
-    const limited = !reachedEnd || missingTurn || unresolved.size > 0 || orderedKeys.length === 0;
+    if (!active()) return [];
+    const orderedKeys = [...positions.keys()];
+    const limited = !reachedStart || !reachedEnd || missingTurn || historyPending(scroller) ||
+      turnsByKey.size !== orderedKeys.length || !turnsByKey.size;
     if (limited) onLimited?.();
-    if (orderedKeys.length === 0) return this.extractTurns(doc);
+    if (!turnsByKey.size) return this.extractTurns(doc);
     if (!limited) {
-      // Keep only the most recent complete walk; older snapshots may belong to a
-      // different SPA page/branch and should not accumulate across conversations.
       virtualizedSessionCache.clear();
       virtualizedSessionCache.set(convKey, { orderedKeys, turnsByKey });
     }
-    const fullTurns = orderedKeys
-      .map((k) => turnsByKey.get(k))
-      .filter((t): t is ConversationTurn => Boolean(t));
-
-    return reindexTurns(fullTurns);
+    return reindexTurns(orderedKeys.map(key => turnsByKey.get(key)).filter((turn): turn is ConversationTurn => !!turn));
   },
 
   resolveSelectionBlock(selection: Selection, doc: Document) {

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   chatgptAdapter,
   clearChatGPTVirtualizedCache,
@@ -350,6 +350,127 @@ describe('Platform DOM Adapters (ChatGPT & Gemini)', () => {
     expect(turns[0].assistantBlocks[2].rawMarkdown).toBe(
       '```typescript\ninterface PlatformAdapter {\n  id: string;\n}\n```'
     );
+  });
+
+  describe('ChatGPT virtual history', () => {
+    beforeEach(() => {
+      vi.useFakeTimers();
+      clearChatGPTVirtualizedCache();
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+      clearChatGPTVirtualizedCache();
+    });
+
+    const turn = (key: string, answer = key) => `
+      <div data-virtualized-turn>
+        <div data-turn-key="${key}">
+          <div data-user-message-bubble="true">${key}</div>
+          <div data-final-response><div data-dil-response>${answer ? `<p>${answer}</p>` : ''}</div></div>
+        </div>
+      </div>`;
+
+    const setup = (html: string, height = 600) => {
+      const doc = new DOMParser().parseFromString(`
+        <main><div class="thread-scroll-container"><div data-thread-find-target>
+          <div role="status"><div data-loading-indicator></div></div>
+          <div id="window">${html}</div>
+        </div></div></main>`, 'text/html');
+      const scroller = doc.querySelector<HTMLElement>('.thread-scroll-container')!;
+      Object.defineProperties(scroller, {
+        clientHeight: { value: 600 },
+        scrollHeight: { value: height },
+      });
+      const list = doc.getElementById('window')!;
+      const loader = doc.querySelector('[role="status"]')!;
+      const limited = vi.fn();
+      const scan = async () => {
+        const result = chatgptAdapter.extractAllTurnsAsync!(doc, undefined, limited);
+        await vi.runAllTimersAsync();
+        return result;
+      };
+      return { scroller, list, loader, limited, scan };
+    };
+
+    it('waits for the history indicator even when all currently loaded turns fit', async () => {
+      const { list, loader, limited, scan } = setup(turn('last'));
+      Object.defineProperty(list.firstElementChild!, 'offsetHeight', { value: 550 });
+      setTimeout(() => {
+        list.insertAdjacentHTML('afterbegin', turn('first'));
+        loader.remove();
+      }, 1300);
+      const turns = await scan();
+      expect(turns.map(t => t.userPrompt)).toEqual(['first', 'last']);
+      expect(limited).not.toHaveBeenCalled();
+    });
+
+    it('reports stalled history as partial and does not cache it as a complete scan', async () => {
+      const { scroller, list, loader, limited, scan } = setup(turn('last'), 1200);
+      list.style.marginTop = '600px';
+      Object.defineProperty(list.firstElementChild!, 'offsetHeight', { value: 580 });
+      scroller.scrollTop = 600;
+      expect(await scan()).toHaveLength(1);
+      expect(limited).toHaveBeenCalledOnce();
+      expect(scroller.scrollTop).toBe(600);
+
+      limited.mockClear();
+      loader.remove();
+      scroller.addEventListener('scroll', () => {
+        list.style.marginTop = scroller.scrollTop < 600 ? '0px' : '600px';
+        list.innerHTML = turn(scroller.scrollTop < 600 ? 'first' : 'last');
+      });
+      expect((await scan()).map(t => t.userPrompt)).toEqual(['first', 'last']);
+      expect(limited).not.toHaveBeenCalled();
+    });
+
+    it('fills a measured gap when scroll anchoring jumps over a window', async () => {
+      const { scroller, list, loader, limited, scan } = setup(turn('first'), 1800);
+      loader.remove();
+      scroller.getBoundingClientRect = () => new DOMRect(0, 0, 800, 600);
+      let jumped = false;
+      scroller.addEventListener('scroll', () => {
+        if (!jumped && scroller.scrollTop > 0) {
+          scroller.scrollTop = 1200;
+          jumped = true;
+        }
+        const index = Math.floor(scroller.scrollTop / 600);
+        list.innerHTML = turn(['first', 'middle', 'last'][index]);
+        list.firstElementChild!.getBoundingClientRect = () =>
+          new DOMRect(0, index * 600 - scroller.scrollTop, 800, 600);
+      });
+      expect((await scan()).map(t => t.userPrompt)).toEqual(['first', 'middle', 'last']);
+      expect(limited).not.toHaveBeenCalled();
+    });
+
+    it('keeps stable answers when a neighboring placeholder never mounts', async () => {
+      const { loader, limited, scan } = setup(turn('first') + turn('middle', '') + turn('last'));
+      loader.remove();
+      expect((await scan()).map(t => t.userPrompt)).toEqual(['first', 'last']);
+      expect(limited).toHaveBeenCalledOnce();
+    });
+
+    it('revisits unanswered shells in place and waits for chunked answer content', async () => {
+      const { scroller, list, loader, limited, scan } = setup(turn('first'), 1800);
+      loader.remove();
+      let sawEnd = false;
+      scroller.addEventListener('scroll', () => {
+        const top = scroller.scrollTop;
+        if (top >= 1200) sawEnd = true;
+        if (top < 600) list.innerHTML = turn('first');
+        else if (top >= 1200) list.innerHTML = turn('last');
+        else {
+          list.innerHTML = turn('middle', sawEnd ? 'part' : '');
+          if (sawEnd) {
+            const root = list.querySelector('[data-dil-response]')!;
+            setTimeout(() => root.insertAdjacentHTML('afterend', '<div data-dil-response><p>rest</p></div>'), 80);
+          }
+        }
+      });
+      const turns = await scan();
+      expect(turns.map(t => t.userPrompt)).toEqual(['first', 'middle', 'last']);
+      expect(turns[1].assistantBlocks.map(b => b.rawMarkdown)).toEqual(['part', 'rest']);
+      expect(limited).not.toHaveBeenCalled();
+    });
   });
 
   it('extracts DIL [data-dil-response] blocks, cleans DIL tables & citation popovers, and sweeps virtualized long threads via extractAllTurnsAsync', async () => {
